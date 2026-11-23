@@ -32,6 +32,8 @@ SIGNALING_TIMEOUT = 10.0
 MEDIA_TIMEOUT = 20.0
 # Camera start (when no video stream runs), encoding and transfer of the image.
 SNAPSHOT_TIMEOUT = 15.0
+# Largest ProvideICECandidates payload, as camera_host does for its ICECandidates.
+CANDIDATES_BATCH_SIZE = 800
 
 
 @dataclass
@@ -123,8 +125,21 @@ class CameraTester:
         return status
 
     async def provide_candidates(self, session: RequestorSession) -> Optional[int]:
-        status, _ = await self.command("ProvideICECandidates", proto.WEBRTC_PROVIDER, proto.PROVIDE_ICE_CANDIDATES,
-                                       proto.provide_ice_candidates(session.session_id, session.local_candidates()))
+        """Sends the local candidates in batches, like camera_host, so that each one fits in a Matter message."""
+        candidates = session.local_candidates()
+        batches: List[list] = [[]]
+        for candidate in candidates:
+            if batches[-1] and len(proto.provide_ice_candidates(session.session_id, batches[-1] + [candidate])) > \
+                    CANDIDATES_BATCH_SIZE:
+                batches.append([])
+            batches[-1].append(candidate)
+        status = proto.SUCCESS
+        for index, batch in enumerate(batches):
+            status, _ = await self.command(f"ProvideICECandidates ({len(batch)} of {len(candidates)})",
+                                           proto.WEBRTC_PROVIDER, proto.PROVIDE_ICE_CANDIDATES,
+                                           proto.provide_ice_candidates(session.session_id, batch))
+            if status != proto.SUCCESS:
+                break
         return status
 
     async def end_session(self, session: RequestorSession) -> Optional[int]:
@@ -149,6 +164,10 @@ class CameraTester:
         if status != proto.SUCCESS:
             await self.end_session(session)
             return None, f"ProvideAnswer: {proto.status_name(status)}"
+        status = await self.provide_candidates(session)
+        if status != proto.SUCCESS:
+            await self.end_session(session)
+            return None, f"ProvideICECandidates: {proto.status_name(status)}"
         return session, ""
 
     # Requests of camera_host (WebRTCTransportRequestor commands relayed by the SoC)

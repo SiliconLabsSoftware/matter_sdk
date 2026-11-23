@@ -32,6 +32,8 @@ HEADER_REQUEST = 0xF1
 HEADER_ANSWER = 0xF2
 PACKET_OVERHEAD = 6
 MAX_FRAME_SIZE = 4096
+# Largest frame camera_host accepts (MmicLink::kMaxFrameSize, same as the SoC UART transport).
+HOST_MAX_FRAME_SIZE = 2048
 ANSWER_EXPECTED = 0x01
 
 CLUSTER_COMMAND_HEADER = struct.Struct("<HBHII")  # transactionId, flags, endpointId, clusterId, commandId
@@ -169,6 +171,12 @@ class MmicClient:
         (0 refuses any bulk transfer). Returns (status, response TLV, bulk data)."""
         if not self.connected:
             raise ConnectionError("not connected")
+        header = CLUSTER_COMMAND_HEADER.pack(0, ANSWER_EXPECTED, endpoint, cluster, command)
+        frame_size = PACKET_OVERHEAD + len(header) + len(params)
+        if frame_size > HOST_MAX_FRAME_SIZE:
+            # camera_host would drop it without answering.
+            self._log(f"Not sent: {frame_size} bytes frame, camera_host accepts up to {HOST_MAX_FRAME_SIZE}")
+            return None, b"", b""
         transaction = self._next_transaction
         self._next_transaction = (self._next_transaction + 1) & 0xFFFF
         future = asyncio.get_running_loop().create_future()

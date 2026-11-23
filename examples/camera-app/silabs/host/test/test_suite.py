@@ -270,6 +270,7 @@ class TestSuite:
             # WebRTC, offer from the requestor
             self._open_session("ProvideOffer", PROVIDE_SESSION, solicit=False),
             self._apply_answer_step("Answer received from camera_host", PROVIDE_SESSION),
+            self._session_step("ProvideICECandidates (requestor offer)", PROVIDE_SESSION, self._tester.provide_candidates),
             self._wait("Video received (requestor offer)", PROVIDE_SESSION, "first_video_frame", MEDIA_TIMEOUT),
             self._close_session("EndSession (requestor offer)", PROVIDE_SESSION),
             self._unknown_session("ProvideAnswer unknown session"),

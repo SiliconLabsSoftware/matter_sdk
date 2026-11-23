@@ -27,6 +27,22 @@ from aiortc.sdp import candidate_from_sdp
 # Called with each decoded video frame, as an RGB numpy array (height, width, 3).
 FrameCallback = Callable[[object], None]
 
+# H.264 profile encoded by camera_host (constrained baseline).
+H264_PROFILE = "42e01f"
+
+
+def signaling_sdp(sdp: str) -> str:
+    """SDP without its ICE candidates, sent with ProvideICECandidates instead, and with the sha-256
+    fingerprint only: the full SDP of aiortc does not fit in one MMIC frame (nor in a Matter message)."""
+    dropped = ("a=candidate:", "a=end-of-candidates", "a=fingerprint:sha-384", "a=fingerprint:sha-512")
+    lines = [line for line in sdp.splitlines() if not line.startswith(dropped)]
+    return "\r\n".join(lines) + "\r\n"
+
+
+def _codecs(kind: str, keep: Callable[[object], bool]) -> list:
+    codecs = RTCRtpReceiver.getCapabilities(kind).codecs
+    return [codec for codec in codecs if keep(codec)]
+
 
 class RequestorSession:
     def __init__(self, session_id: int, on_video_frame: FrameCallback, log: Callable[[str], None]):
@@ -65,23 +81,26 @@ class RequestorSession:
         self.offer_received.set()
 
     async def create_answer(self) -> str:
+        """Answer to the camera offer, without candidates (see local_candidates())."""
         await self.pc.setRemoteDescription(RTCSessionDescription(self.offer_sdp, "offer"))
         await self._remote_description_ready()
         await self.pc.setLocalDescription(await self.pc.createAnswer())
-        return self.pc.localDescription.sdp
+        return signaling_sdp(self.pc.localDescription.sdp)
 
     # ProvideOffer flow: the requestor offers, the camera answers.
 
     async def create_offer(self, video: bool, audio: bool) -> str:
+        """Offer limited to the codecs of camera_host, without candidates (see local_candidates())."""
         if video:
             transceiver = self.pc.addTransceiver("video", direction="recvonly")
-            # camera_host streams H.264 only.
-            codecs = [codec for codec in RTCRtpReceiver.getCapabilities("video").codecs if codec.mimeType == "video/H264"]
-            transceiver.setCodecPreferences(codecs)
+            h264 = _codecs("video", lambda c: c.mimeType == "video/H264")
+            baseline = [c for c in h264 if c.parameters.get("profile-level-id") == H264_PROFILE]
+            transceiver.setCodecPreferences(baseline or h264)
         if audio:
-            self.pc.addTransceiver("audio", direction="recvonly")
+            transceiver = self.pc.addTransceiver("audio", direction="recvonly")
+            transceiver.setCodecPreferences(_codecs("audio", lambda c: c.mimeType == "audio/opus"))
         await self.pc.setLocalDescription(await self.pc.createOffer())
-        return self.pc.localDescription.sdp
+        return signaling_sdp(self.pc.localDescription.sdp)
 
     def on_answer(self, sdp: str):
         self.answer_sdp = sdp

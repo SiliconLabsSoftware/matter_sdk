@@ -99,7 +99,7 @@ The tester reads the MMIC op codes from
 3. **Run Test Suite** runs every test one by one. Each line shows ✅ when
    `camera_host` answers with the expected status, ❌ otherwise with the expected
    and received status. The last line reads, for example,
-   `41 of 41 commands succeeded`. The video panel shows the stream while the
+   `42 of 42 commands succeeded`. The video panel shows the stream while the
    WebRTC tests run.
 4. **Start Stream** allocates a video stream (and an audio stream with a
    microphone), opens a WebRTC session (camera offer) and displays the video.
@@ -139,7 +139,7 @@ The expected statuses follow the current `camera_host` behavior (see
 | MPTZSetPosition, RelativeMove, MoveToPreset, SavePreset, RemovePreset | `UNSUPPORTED_COMMAND` (no mechanical PTZ) |
 | SolicitOffer, ProvideAnswer, ProvideICECandidates, EndSession | `SUCCESS`                                  |
 | Offer, ICE candidates and video received (camera offer) | Received from `camera_host` in time             |
-| ProvideOffer, EndSession                                | `SUCCESS`                                       |
+| ProvideOffer, ProvideICECandidates, EndSession          | `SUCCESS`                                       |
 | Answer and video received (requestor offer)             | Received from `camera_host` in time             |
 | ProvideAnswer unknown session                           | `NOT_FOUND`                                     |
 | SolicitOffer unallocated stream                         | `NOT_FOUND`                                     |
@@ -149,6 +149,12 @@ The expected statuses follow the current `camera_host` behavior (see
 
 The signaling checks wait up to 10 seconds, the video checks up to 20 seconds
 (pipeline start and WebRTC connection), the snapshots up to 15 seconds.
+
+Like a Matter controller, the tester keeps its SDP offers and answers small:
+they carry no ICE candidates (sent with ProvideICECandidates, in batches of
+about 800 bytes) and only the sha-256 DTLS fingerprint. `camera_host` accepts
+MMIC frames of up to 2048 bytes (the limit of the SoC UART transport) and drops
+larger ones without answering.
 
 ## Troubleshooting
 
@@ -163,3 +169,6 @@ The signaling checks wait up to 10 seconds, the video checks up to 20 seconds
 -   **All commands show `NO ANSWER`**: the TCP connection is up but
     `camera_host` does not read the virtual UART: check that it was started on
     `/tmp/ttyMMIC`.
+-   **`Not sent: N bytes frame` in the log**: the command does not fit in one
+    MMIC frame for `camera_host` (2048 bytes) and shows `NO ANSWER`. For
+    example an SDP made larger by many network interfaces on the PC.
