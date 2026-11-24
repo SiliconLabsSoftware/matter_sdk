@@ -384,7 +384,7 @@ private:
         pbuf Header;
         uint8_t Block[PacketBuffer::kBlockSize];
     } BufferPoolElement;
-    static BufferPoolElement sBufferPool[CHIP_SYSTEM_CONFIG_PACKETBUFFER_POOL_SIZE];
+    static BufferPoolElement * sBufferPool;
     static PacketBuffer * sFreeList;
     static PacketBuffer * BuildFreeList();
 #endif // CHIP_SYSTEM_PACKETBUFFER_FROM_CHIP_POOL || defined(DOXYGEN)

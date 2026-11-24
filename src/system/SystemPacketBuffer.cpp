@@ -54,7 +54,7 @@
 #endif
 #endif // CHIP_SYSTEM_CONFIG_USE_LWIP
 
-#if CHIP_SYSTEM_PACKETBUFFER_FROM_CHIP_HEAP
+#if CHIP_SYSTEM_PACKETBUFFER_FROM_CHIP_HEAP || CHIP_SYSTEM_PACKETBUFFER_FROM_CHIP_POOL
 #include <lib/support/CHIPMem.h>
 #endif
 
@@ -66,9 +66,9 @@ namespace System {
 // Pool allocation for PacketBuffer objects.
 //
 
-PacketBuffer::BufferPoolElement PacketBuffer::sBufferPool[CHIP_SYSTEM_CONFIG_PACKETBUFFER_POOL_SIZE];
+PacketBuffer::BufferPoolElement * PacketBuffer::sBufferPool = nullptr;
 
-PacketBuffer * PacketBuffer::sFreeList = PacketBuffer::BuildFreeList();
+PacketBuffer * PacketBuffer::sFreeList = nullptr;
 
 #if !CHIP_SYSTEM_CONFIG_NO_LOCKING
 static Mutex sBufferPoolMutex;
@@ -87,19 +87,22 @@ static Mutex sBufferPoolMutex;
 
 PacketBuffer * PacketBuffer::BuildFreeList()
 {
+    const size_t poolSize = sizeof(BufferPoolElement) * CHIP_SYSTEM_CONFIG_PACKETBUFFER_POOL_SIZE;
+    sBufferPool           = static_cast<BufferPoolElement *>(chip::Platform::MemoryAlloc(poolSize));
+    if (sBufferPool == nullptr)
+    {
+        return nullptr;
+    }
+
     pbuf * lHead = nullptr;
 
-    for (int i = 0; i < CHIP_SYSTEM_CONFIG_PACKETBUFFER_POOL_SIZE; i++)
+    for (size_t i = 0; i < CHIP_SYSTEM_CONFIG_PACKETBUFFER_POOL_SIZE; ++i)
     {
         pbuf * lCursor = &sBufferPool[i].Header;
         lCursor->next  = lHead;
         lCursor->ref   = 0;
         lHead          = lCursor;
     }
-
-#if !CHIP_SYSTEM_CONFIG_NO_LOCKING
-    SuccessOrDie(Mutex::Init(sBufferPoolMutex));
-#endif // !CHIP_SYSTEM_CONFIG_NO_LOCKING
 
     return static_cast<PacketBuffer *>(lHead);
 }
@@ -623,13 +626,18 @@ PacketBufferHandle PacketBufferHandle::New(size_t aAvailableSize, uint16_t aRese
 
 #elif CHIP_SYSTEM_PACKETBUFFER_FROM_CHIP_POOL
 
-#if !CHIP_SYSTEM_CONFIG_NO_LOCKING && CHIP_SYSTEM_CONFIG_FREERTOS_LOCKING
+#if !CHIP_SYSTEM_CONFIG_NO_LOCKING
     if (!sBufferPoolMutex.isInitialized())
     {
         SuccessOrDie(Mutex::Init(sBufferPoolMutex));
     }
 #endif
     LOCK_BUF_POOL();
+
+    if (PacketBuffer::sBufferPool == nullptr)
+    {
+        PacketBuffer::sFreeList = PacketBuffer::BuildFreeList();
+    }
 
     lPacket = PacketBuffer::sFreeList;
     if (lPacket != nullptr)
