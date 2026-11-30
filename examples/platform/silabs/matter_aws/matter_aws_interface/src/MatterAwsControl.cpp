@@ -19,6 +19,7 @@
  ******************************************************************************/
 
 #include "silabs_utils.h"
+#include <lib/support/CHIPArgParser.hpp>
 #include <platform/CHIPDeviceLayer.h>
 
 #include "MatterAws.h"
@@ -200,9 +201,13 @@ void MatterAwsIncomingDataCb(void * arg, const char * topic, uint16_t topic_len,
     char * _cmd                     = strtok(const_cast<char *>(cmdString.c_str()), "/");
     char * value                    = strtok(NULL, "/");
     [[maybe_unused]] int32_t _value = 0;
-    if (value != NULL)
+    if (value != nullptr && value[0] != '\0')
     {
-        _value = std::stoi(value);
+        if (!chip::ArgParser::ParseInt(value, _value))
+        {
+            ChipLogError(AppServer, "[MATTER_AWS] invalid or out-of-range value: %s", value);
+            _value = 0;
+        }
     }
     ChipLogDetail(AppServer, "[MATTER_AWS] _value: %ld", _value);
 
