@@ -275,7 +275,6 @@ CHIP_ERROR HttpClient::ProcessInit()
         ChipLogProgress(DeviceLayer, "[HTTPS] TLS CA loaded at index: %u", mConfig.certificateIndex);
     }
 
-    // NWP sl_http_client_init always sl_net_get_credential(HTTP_CLIENT_ID(0)).
     // Empty user/pass still must be registered or init returns SL_STATUS_NOT_FOUND.
     {
         // Max credential length is 139 bytes, as per sl_http_client_credentials_t.
