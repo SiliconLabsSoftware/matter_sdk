@@ -27,8 +27,6 @@ namespace chip {
 namespace AddressResolve {
 namespace Impl {
 
-struct ResolveData;
-
 inline constexpr uint8_t kNodeLookupResultsLen = CHIP_CONFIG_MDNS_RESOLVE_LOOKUP_RESULTS;
 
 enum class NodeLookupResult
@@ -200,8 +198,11 @@ public:
 #endif // SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
 
 private:
-    static void OnHardCodedNodeLookupResults(System::Layer * layer, void * context);
+    static void OnDeliverHeldLookups(System::Layer * layer, void * context);
     static void OnResolveTimer(System::Layer * layer, void * context) { static_cast<Resolver *>(context)->HandleTimer(); }
+
+    /// Reports to every held lookup's listener: the stored address on CHIP_NO_ERROR, otherwise `error`.
+    void CompleteHeldLookups(CHIP_ERROR error);
 
     /// Timer on lookup node events: min and max search times.
     void HandleTimer();
@@ -223,9 +224,12 @@ private:
     Time::TimeSource<Time::Source::kSystem> mTimeSource;
     IntrusiveList<NodeLookupHandle> mActiveLookups;
 
+    /// Lookups of the pre-commissioned target peer, holding their stored address until
+    /// the link to the peer is up. Listed handles are active, so they can be cancelled.
+    IntrusiveList<NodeLookupHandle> mHeldLookups;
+
 #if SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
-    TDState mTDState             = TDState::kIdle;
-    ResolveData * mPendingResolve = nullptr;
+    TDState mTDState = TDState::kIdle;
 #endif // SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
 };
 
