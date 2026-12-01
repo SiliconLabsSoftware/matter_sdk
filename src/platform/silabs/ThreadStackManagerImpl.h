@@ -104,11 +104,24 @@ public:
     void FactoryResetThreadStack();
 
 #if SL_USE_THREAD_DIRECT
-    void ThreadDirectSendWakeup();
-    void SetThreadDirectDelegate(ThreadDirectDelegate * delegate) { mThreadDirectDelegate = delegate; }
+    /**
+     * Starts a wake burst towards the pre-commissioned target. Completion is reported through
+     * ThreadDirectDelegate.
+     *
+     * @return CHIP_NO_ERROR if the burst started, otherwise the reason the wakeup was rejected
+     *         (including an OpenThread error if a burst is already in progress).
+     */
+    CHIP_ERROR ThreadDirectSendWakeup();
 
-    // TODO: Confirm needed before merging
-    ThreadDirectDelegate * GetThreadDirectDelegate() const { return mThreadDirectDelegate; }
+    /**
+     * Queries OpenThread for the link state with the pre-commissioned target.
+     *
+     * @return CHIP_NO_ERROR if linked, CHIP_ERROR_NOT_CONNECTED if there is no link, otherwise the reason the
+     *         state could not be determined is mapped from an OpenThread error.
+     */
+    CHIP_ERROR VerifyThreadDirectConnected();
+
+    void SetThreadDirectDelegate(ThreadDirectDelegate * delegate) { mThreadDirectDelegate = delegate; }
 #endif // SL_USE_THREAD_DIRECT
 
 private:

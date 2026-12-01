@@ -1136,7 +1136,11 @@ CHIP_ERROR BaseApplication::ScheduleWorkGatedOnThreadDirectLink(chip::DeviceLaye
     osStatus_t queueStatus = osMessageQueuePut(sPendingThreadDirectWorkQueue, &pending, osPriorityNormal, 0);
     VerifyOrReturnError(queueStatus == osOK, CHIP_ERROR_NO_MEMORY,
                         ChipLogError(AppServer, "Failed to queue pending Thread Direct work"));
-    ThreadStackMgrImpl().ThreadDirectSendWakeup();
+    CHIP_ERROR wakeupErr = ThreadStackMgrImpl().ThreadDirectSendWakeup();
+    if (wakeupErr != CHIP_NO_ERROR)
+    {
+        ChipLogError(AppServer, "Failed to send Thread Direct wakeup: %" CHIP_ERROR_FORMAT, wakeupErr.Format());
+    }
     return CHIP_NO_ERROR;
 #else
     static_cast<void>(onCancel);

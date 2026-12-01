@@ -272,9 +272,14 @@ CHIP_ERROR Resolver::LookupNode(const NodeLookupRequest & request, Impl::NodeLoo
             ChipLogProgress(Discovery,
                             "TD idle: holding resolve for " ChipLogFormatPeerId " at %s until link is up",
                             ChipLogValuePeerId(peerId), addr_string);
+            CHIP_ERROR wakeupErr = chip::DeviceLayer::ThreadStackMgrImpl().ThreadDirectSendWakeup();
+            if (wakeupErr != CHIP_NO_ERROR)
+            {
+                Platform::Delete(data);
+                return wakeupErr;
+            }
             mTDState        = TDState::kLinking;
             mPendingResolve = data;
-            chip::DeviceLayer::ThreadStackMgrImpl().ThreadDirectSendWakeup();
             return CHIP_NO_ERROR;
         }
 #endif // SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
