@@ -253,12 +253,13 @@ void DrainPendingThreadDirectWork(AppEvent *)
 }
 
 #if OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
-CHIP_ERROR InvalidateThreadDirectPeerSessions()
+CHIP_ERROR InvalidateThreadDirectPeerSessions(const otExtAddress & extAddress)
 {
-    chip::PeerId peerId;
-    CHIP_ERROR err = chip::DeviceLayer::Internal::PreCommissioning::GetInstance().GetTargetPeerId(peerId);
+    chip::DeviceLayer::Internal::ThreadDirectPeer peer;
+    CHIP_ERROR err = chip::DeviceLayer::Internal::PreCommissioning::GetInstance().FindPeer(extAddress, peer);
     VerifyOrReturnError(err == CHIP_NO_ERROR, err,
                         ChipLogError(AppServer, "Failed to get Thread Direct peer: %" CHIP_ERROR_FORMAT, err.Format()));
+    const chip::PeerId & peerId = peer.peerId;
 
     auto & server       = chip::Server::GetInstance();
     const auto * fabric = server.GetFabricTable().FindFabricWithCompressedId(peerId.GetCompressedFabricId());
@@ -289,9 +290,9 @@ void NotifyResolverThreadDirectLinkFailed(intptr_t)
     static_cast<chip::AddressResolve::Impl::Resolver &>(chip::AddressResolve::Resolver::Instance()).OnThreadDirectLinkFailed();
 }
 
-void NotifyResolverThreadDirectLinked(intptr_t)
+void NotifyResolverThreadDirectLinked(const otExtAddress & extAddress)
 {
-    CHIP_ERROR err = InvalidateThreadDirectPeerSessions();
+    CHIP_ERROR err = InvalidateThreadDirectPeerSessions(extAddress);
     if (err != CHIP_NO_ERROR)
     {
         NotifyResolverThreadDirectLinkFailed(0);
@@ -311,11 +312,11 @@ void NotifyResolverThreadDirectUnlinked(intptr_t)
 class ThreadDirectLinkDelegate : public chip::DeviceLayer::ThreadDirectDelegate
 {
 public:
-    void OnThreadDirectLinked() override
+    void OnThreadDirectLinked(const otExtAddress & extAddress) override
     {
         VerifyOrReturn(!sThreadDirectLinked.load(std::memory_order_relaxed));
 #if OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
-        CHIP_ERROR err = PlatformMgr().ScheduleWork(NotifyResolverThreadDirectLinked);
+        CHIP_ERROR err = SystemLayer().ScheduleLambda([extAddress] { NotifyResolverThreadDirectLinked(extAddress); });
         if (err != CHIP_NO_ERROR)
         {
             ChipLogError(AppServer, "Failed to schedule Thread Direct link preparation: %" CHIP_ERROR_FORMAT, err.Format());
@@ -327,7 +328,7 @@ public:
         BaseApplication::PostEvent(&event);
 #endif // OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
     }
-    void OnThreadDirectUnlinked() override
+    void OnThreadDirectUnlinked(const otExtAddress &) override
     {
         sThreadDirectLinked.store(false, std::memory_order_relaxed);
 #if OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
@@ -338,7 +339,7 @@ public:
         }
 #endif // OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
     }
-    void OnThreadDirectLinkFailed() override
+    void OnThreadDirectLinkFailed(const otExtAddress &) override
     {
         sThreadDirectLinked.store(false, std::memory_order_relaxed);
 #if OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
@@ -1132,11 +1133,14 @@ CHIP_ERROR BaseApplication::ScheduleWorkGatedOnThreadDirectLink(chip::DeviceLaye
     {
         return PlatformMgr().ScheduleWork(work, arg);
     }
+    otExtAddress extAddress;
+    ReturnErrorOnFailure(chip::DeviceLayer::Internal::PreCommissioning::GetInstance().GetTargetExtAddress(extAddress));
+
     PendingThreadDirectWork pending{ work, arg, onCancel };
     osStatus_t queueStatus = osMessageQueuePut(sPendingThreadDirectWorkQueue, &pending, osPriorityNormal, 0);
     VerifyOrReturnError(queueStatus == osOK, CHIP_ERROR_NO_MEMORY,
                         ChipLogError(AppServer, "Failed to queue pending Thread Direct work"));
-    CHIP_ERROR wakeupErr = ThreadStackMgrImpl().ThreadDirectSendWakeup();
+    CHIP_ERROR wakeupErr = ThreadStackMgrImpl().ThreadDirectSendWakeup(extAddress);
     if (wakeupErr != CHIP_NO_ERROR)
     {
         ChipLogError(AppServer, "Failed to send Thread Direct wakeup: %" CHIP_ERROR_FORMAT, wakeupErr.Format());

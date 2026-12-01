@@ -20,9 +20,24 @@
 #include <lib/core/PeerId.h>
 #include <messaging/ReliableMessageProtocolConfig.h>
 
+#include <openthread/link.h>
+
 namespace chip {
 namespace DeviceLayer {
 namespace Internal {
+
+// Matches DEFAULT_MRP_* in precommission/generate_precommission.py.
+inline constexpr ReliableMessageProtocolConfig kDefaultTargetMrpConfig{ System::Clock::Milliseconds32(2000),
+                                                                        System::Clock::Milliseconds32(2000),
+                                                                        System::Clock::Milliseconds16(4000) };
+
+struct ThreadDirectPeer
+{
+    PeerId peerId{};
+    otExtAddress extAddress{};
+    Transport::PeerAddress address{};
+    ReliableMessageProtocolConfig mrpConfig{ kDefaultTargetMrpConfig };
+};
 
 /**
  * @brief PreCommissioning class
@@ -48,9 +63,12 @@ public:
     }
 
     CHIP_ERROR Init();
-    CHIP_ERROR GetTargetAddress(Transport::PeerAddress & address) const;
-    CHIP_ERROR GetTargetMrpConfig(ReliableMessageProtocolConfig & mrpConfig) const;
-    CHIP_ERROR GetTargetPeerId(PeerId & peerId) const;
+
+    /// Returns CHIP_ERROR_NOT_FOUND if no peer matches. On failure, `peer` is unchanged.
+    CHIP_ERROR FindPeer(const PeerId & peerId, ThreadDirectPeer & peer) const;
+    CHIP_ERROR FindPeer(const otExtAddress & extAddress, ThreadDirectPeer & peer) const;
+
+    // Retained for the single-target app queue until it is removed.
     CHIP_ERROR GetTargetExtAddress(otExtAddress & extAddress) const;
 private:
     // All Load or Setup functions must be called before Server::Init() to ensure the fabric is loaded before the server is started.
@@ -64,13 +82,7 @@ private:
     CHIP_ERROR LoadFabric();
     CHIP_ERROR LoadTarget();
 
-    Transport::PeerAddress mTargetAddress{};
-    ReliableMessageProtocolConfig mTargetMrpConfig{ System::Clock::Milliseconds32(2000),
-                                                    System::Clock::Milliseconds32(2000),
-                                                    System::Clock::Milliseconds16(4000) };
-    PeerId mTargetPeerId{};
-
-    otExtAddress mTargetExtAddress{};
+    ThreadDirectPeer mPeer;
 };
 } // namespace Internal
 } // namespace DeviceLayer

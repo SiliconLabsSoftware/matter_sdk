@@ -256,20 +256,20 @@ CHIP_ERROR Resolver::LookupNode(const NodeLookupRequest & request, Impl::NodeLoo
     handle.ResetForLookup(mTimeSource.GetMonotonicTimestamp(), request);
 
 
-    PeerId cachedPeerId;
-    ReturnErrorOnFailure(chip::DeviceLayer::Internal::PreCommissioning::GetInstance().GetTargetPeerId(cachedPeerId));
-
     auto & peerId = request.GetPeerId();
-    if (cachedPeerId == peerId)
+    chip::DeviceLayer::Internal::ThreadDirectPeer peer;
+    CHIP_ERROR peerError = chip::DeviceLayer::Internal::PreCommissioning::GetInstance().FindPeer(peerId, peer);
+    VerifyOrReturnError(peerError == CHIP_NO_ERROR || peerError == CHIP_ERROR_NOT_FOUND, peerError);
+    if (peerError == CHIP_NO_ERROR)
     {
         ResolveResult result;
-        ReturnErrorOnFailure(chip::DeviceLayer::Internal::PreCommissioning::GetInstance().GetTargetAddress(result.address));
+        result.address = peer.address;
 
         char addr_string[Inet::IPAddress::kMaxStringLength];
         result.address.ToString(addr_string);
         ChipLogProgress(Discovery, "Address: %s", addr_string);
 
-        ReturnErrorOnFailure(chip::DeviceLayer::Internal::PreCommissioning::GetInstance().GetTargetMrpConfig(result.mrpRemoteConfig));
+        result.mrpRemoteConfig     = peer.mrpConfig;
         result.supportsTcpServer   = false;
         result.supportsTcpClient   = false;
         result.isICDOperatingAsLIT = false;
@@ -291,7 +291,7 @@ CHIP_ERROR Resolver::LookupNode(const NodeLookupRequest & request, Impl::NodeLoo
             ChipLogProgress(Discovery,
                             "TD idle: holding resolve for " ChipLogFormatPeerId " at %s until link is up",
                             ChipLogValuePeerId(peerId), addr_string);
-            ReturnErrorOnFailure(chip::DeviceLayer::ThreadStackMgrImpl().ThreadDirectSendWakeup());
+            ReturnErrorOnFailure(chip::DeviceLayer::ThreadStackMgrImpl().ThreadDirectSendWakeup(peer.extAddress));
             mTDState    = TDState::kLinking;
             waitForLink = true;
             break;

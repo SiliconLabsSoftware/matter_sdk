@@ -284,24 +284,23 @@ CHIP_ERROR PreCommissioning::Init()
     return LoadTarget();
 }
 
-CHIP_ERROR PreCommissioning::GetTargetAddress(Transport::PeerAddress & address) const{
-    address = mTargetAddress;
-    return CHIP_NO_ERROR;
-}
-CHIP_ERROR PreCommissioning::GetTargetMrpConfig(ReliableMessageProtocolConfig & mrpConfig) const{
-    mrpConfig = mTargetMrpConfig;
+CHIP_ERROR PreCommissioning::FindPeer(const PeerId & peerId, ThreadDirectPeer & peer) const
+{
+    VerifyOrReturnError(mPeer.peerId == peerId, CHIP_ERROR_NOT_FOUND);
+    peer = mPeer;
     return CHIP_NO_ERROR;
 }
 
-CHIP_ERROR PreCommissioning::GetTargetPeerId(PeerId & peerId) const
+CHIP_ERROR PreCommissioning::FindPeer(const otExtAddress & extAddress, ThreadDirectPeer & peer) const
 {
-    peerId = mTargetPeerId;
+    VerifyOrReturnError(memcmp(mPeer.extAddress.m8, extAddress.m8, sizeof(extAddress.m8)) == 0, CHIP_ERROR_NOT_FOUND);
+    peer = mPeer;
     return CHIP_NO_ERROR;
 }
 
 CHIP_ERROR PreCommissioning::GetTargetExtAddress(otExtAddress & extAddress) const
 {
-    extAddress = mTargetExtAddress;
+    extAddress = mPeer.extAddress;
     return CHIP_NO_ERROR;
 }
 
@@ -353,9 +352,9 @@ CHIP_ERROR PreCommissioning::SetupTarget()
     Inet::IPAddress addr;
     VerifyOrReturnError(Inet::IPAddress::FromString(kTargetAddress, addr), CHIP_ERROR_INVALID_ARGUMENT);
 
-    mTargetAddress = Transport::PeerAddress::UDP(addr, kTargetPort);
-    mTargetPeerId  = PeerId(kTargetCompressedFabricId, kTargetNodeId);
-    mTargetMrpConfig = { System::Clock::Milliseconds32(2000), System::Clock::Milliseconds32(2000), System::Clock::Milliseconds16(4000) };
+    mPeer.address   = Transport::PeerAddress::UDP(addr, kTargetPort);
+    mPeer.peerId    = PeerId(kTargetCompressedFabricId, kTargetNodeId);
+    mPeer.mrpConfig = kDefaultTargetMrpConfig;
 #endif // USE_HARDCODED_VALUES
     return CHIP_NO_ERROR;
 }
@@ -364,7 +363,7 @@ CHIP_ERROR PreCommissioning::LoadThread()
 {
     // This is already currently performed at boot time in sl_ot_init(), here we just need to retrieve the ext address.
     size_t outLen = 0;
-    ReturnErrorOnFailure(SilabsConfig::ReadConfigValueBin(kTargetExtendedAddress, mTargetExtAddress.m8, sizeof(otExtAddress), outLen));
+    ReturnErrorOnFailure(SilabsConfig::ReadConfigValueBin(kTargetExtendedAddress, mPeer.extAddress.m8, sizeof(otExtAddress), outLen));
     VerifyOrReturnError(outLen == sizeof(otExtAddress), CHIP_ERROR_INVALID_ARGUMENT);
     return CHIP_NO_ERROR;
 }
@@ -400,7 +399,7 @@ CHIP_ERROR PreCommissioning::LoadTarget()
     
     uint16_t port = 0;
     ReturnErrorOnFailure(SilabsConfig::ReadConfigValue(kPairedPort, port));
-    mTargetAddress = Transport::PeerAddress::UDP(addr, port);
+    mPeer.address = Transport::PeerAddress::UDP(addr, port);
 
     uint32_t idleInterval;
     uint32_t activeInterval;
@@ -408,17 +407,17 @@ CHIP_ERROR PreCommissioning::LoadTarget()
     ReturnErrorOnFailure(SilabsConfig::ReadConfigValue(kMRPRemoteIdleInterval, idleInterval));
     ReturnErrorOnFailure(SilabsConfig::ReadConfigValue(kMRPRemoteActiveInterval, activeInterval));
     ReturnErrorOnFailure(SilabsConfig::ReadConfigValue(kMRPRemoteActiveThresholdTime, activeThresholdTime));
-    mTargetMrpConfig.mIdleRetransTimeout = System::Clock::Milliseconds32(idleInterval);
-    mTargetMrpConfig.mActiveRetransTimeout = System::Clock::Milliseconds32(activeInterval);
-    mTargetMrpConfig.mActiveThresholdTime = System::Clock::Milliseconds16(activeThresholdTime);
+    mPeer.mrpConfig.mIdleRetransTimeout = System::Clock::Milliseconds32(idleInterval);
+    mPeer.mrpConfig.mActiveRetransTimeout = System::Clock::Milliseconds32(activeInterval);
+    mPeer.mrpConfig.mActiveThresholdTime = System::Clock::Milliseconds16(activeThresholdTime);
 
     CompressedFabricId compressedFabricId;
     ReturnErrorOnFailure(SilabsConfig::ReadConfigValue(kPairedCompressedFabricId, compressedFabricId));
-    mTargetPeerId.SetCompressedFabricId(compressedFabricId);
+    mPeer.peerId.SetCompressedFabricId(compressedFabricId);
 
     NodeId nodeId;
     ReturnErrorOnFailure(SilabsConfig::ReadConfigValue(kPairedNodeId, nodeId));
-    mTargetPeerId.SetNodeId(nodeId);
+    mPeer.peerId.SetNodeId(nodeId);
     return CHIP_NO_ERROR;
 }
 } // namespace Internal
