@@ -72,13 +72,9 @@
 #include <platform/silabs/ThreadStackManagerImpl.h>
 #endif // CHIP_ENABLE_OPENTHREAD
 
-#if SL_USE_THREAD_DIRECT
-#include <atomic>
-#if OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
+#if SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
 #include <platform/silabs/address_resolve/AddressResolverImpl.h>
-#include <platform/silabs/address_resolve/PreCommissioning.h>
-#endif // OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
-#endif // SL_USE_THREAD_DIRECT
+#endif // SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
 
 #include <platform/silabs/platformAbstraction/SilabsPlatform.h>
 
@@ -218,142 +214,58 @@ ObjectPool<Identify,
 
 #endif // MATTER_DM_PLUGIN_IDENTIFY_SERVER
 
-#if SL_USE_THREAD_DIRECT
-struct PendingThreadDirectWork
+#if SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
+chip::AddressResolve::Impl::Resolver & ThreadDirectResolver()
 {
-    chip::DeviceLayer::AsyncWorkFunct work;
-    intptr_t arg;
-    chip::DeviceLayer::AsyncWorkFunct onCancel;
-};
-
-constexpr size_t kPendingThreadDirectWorkQueueSize = 4;
-osMessageQueueId_t sPendingThreadDirectWorkQueue   = nullptr;
-uint8_t sPendingThreadDirectWorkQueueBuffer[kPendingThreadDirectWorkQueueSize * sizeof(PendingThreadDirectWork)];
-osMessageQueue_t sPendingThreadDirectWorkQueueStruct;
-constexpr osMessageQueueAttr_t pendingThreadDirectWorkQueueAttr = { .cb_mem  = &sPendingThreadDirectWorkQueueStruct,
-                                                                    .cb_size = osMessageQueueCbSize,
-                                                                    .mq_mem  = sPendingThreadDirectWorkQueueBuffer,
-                                                                    .mq_size =
-                                                                        sizeof(sPendingThreadDirectWorkQueueBuffer) };
-
-std::atomic<bool> sThreadDirectLinked{ false };
-
-void DrainPendingThreadDirectWork(AppEvent *)
-{
-    PendingThreadDirectWork pending;
-    while (osMessageQueueGet(sPendingThreadDirectWorkQueue, &pending, nullptr, 0) == osOK)
-    {
-        CHIP_ERROR err = PlatformMgr().ScheduleWork(pending.work, pending.arg);
-        if (err != CHIP_NO_ERROR)
-        {
-            ChipLogError(AppServer, "Failed to schedule pending Thread Direct work: %" CHIP_ERROR_FORMAT, err.Format());
-            VerifyOrDo(pending.onCancel == nullptr, pending.onCancel(pending.arg));
-        }
-    }
+    return static_cast<chip::AddressResolve::Impl::Resolver &>(chip::AddressResolve::Resolver::Instance());
 }
 
-#if OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
-CHIP_ERROR InvalidateThreadDirectPeerSessions(const otExtAddress & extAddress)
+void InvalidateThreadDirectPeerSessions(const chip::PeerId & peerId)
 {
-    chip::DeviceLayer::Internal::ThreadDirectPeer peer;
-    CHIP_ERROR err = chip::DeviceLayer::Internal::PreCommissioning::GetInstance().FindPeer(extAddress, peer);
-    VerifyOrReturnError(err == CHIP_NO_ERROR, err,
-                        ChipLogError(AppServer, "Failed to get Thread Direct peer: %" CHIP_ERROR_FORMAT, err.Format()));
-    const chip::PeerId & peerId = peer.peerId;
-
     auto & server       = chip::Server::GetInstance();
     const auto * fabric = server.GetFabricTable().FindFabricWithCompressedId(peerId.GetCompressedFabricId());
-    VerifyOrReturnError(fabric != nullptr, CHIP_ERROR_NOT_FOUND, ChipLogError(AppServer, "Thread Direct peer fabric not found"));
+    VerifyOrReturn(fabric != nullptr, ChipLogError(AppServer, "Thread Direct peer fabric not found"));
 
-    server.GetSecureSessionManager().MarkSessionsAsDefunct(
-        chip::ScopedNodeId(peerId.GetNodeId(), fabric->GetFabricIndex()),
-        chip::MakeOptional(chip::Transport::SecureSession::Type::kCASE));
-    ChipLogProgress(AppServer, "TD linked: prior peer CASE sessions marked defunct");
-
-    return CHIP_NO_ERROR;
+    server.GetSecureSessionManager().MarkSessionsAsDefunct(chip::ScopedNodeId(peerId.GetNodeId(), fabric->GetFabricIndex()),
+                                                           chip::MakeOptional(chip::Transport::SecureSession::Type::kCASE));
+    ChipLogProgress(AppServer, "TD link changed: peer CASE sessions marked defunct");
 }
 
-void CancelPendingThreadDirectWork()
+void ForwardThreadDirectEvent(void (chip::AddressResolve::Impl::Resolver::*handler)(const otExtAddress &),
+                              const otExtAddress & extAddress)
 {
-    PendingThreadDirectWork pending;
-    for (size_t count = 0; count < kPendingThreadDirectWorkQueueSize; ++count)
-    {
-        VerifyOrReturn(osMessageQueueGet(sPendingThreadDirectWorkQueue, &pending, nullptr, 0) == osOK);
-        VerifyOrDo(pending.onCancel == nullptr, pending.onCancel(pending.arg));
-    }
-}
-
-void NotifyResolverThreadDirectLinkFailed(intptr_t)
-{
-    sThreadDirectLinked.store(false, std::memory_order_relaxed);
-    CancelPendingThreadDirectWork();
-    static_cast<chip::AddressResolve::Impl::Resolver &>(chip::AddressResolve::Resolver::Instance()).OnThreadDirectLinkFailed();
-}
-
-void NotifyResolverThreadDirectLinked(const otExtAddress & extAddress)
-{
-    CHIP_ERROR err = InvalidateThreadDirectPeerSessions(extAddress);
+    CHIP_ERROR err = SystemLayer().ScheduleLambda([handler, extAddress] { (ThreadDirectResolver().*handler)(extAddress); });
     if (err != CHIP_NO_ERROR)
     {
-        NotifyResolverThreadDirectLinkFailed(0);
-        return;
+        ChipLogError(AppServer, "Failed to forward Thread Direct event: %" CHIP_ERROR_FORMAT, err.Format());
     }
-    sThreadDirectLinked.store(true, std::memory_order_relaxed);
-    static_cast<chip::AddressResolve::Impl::Resolver &>(chip::AddressResolve::Resolver::Instance()).OnThreadDirectLinked();
-    DrainPendingThreadDirectWork(nullptr);
 }
 
-void NotifyResolverThreadDirectUnlinked(intptr_t)
-{
-    static_cast<chip::AddressResolve::Impl::Resolver &>(chip::AddressResolve::Resolver::Instance()).OnThreadDirectUnlinked();
-}
-#endif // OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
-
-class ThreadDirectLinkDelegate : public chip::DeviceLayer::ThreadDirectDelegate
+/// Forwards link events from the OpenThread context to the resolver, which owns the link state. Sessions are
+/// marked defunct on both link edges, so the next command resumes CASE once the link is back up.
+class ThreadDirectLinkDelegate : public chip::DeviceLayer::ThreadDirectDelegate,
+                                 public chip::AddressResolve::Impl::ThreadDirectLinkObserver
 {
 public:
     void OnThreadDirectLinked(const otExtAddress & extAddress) override
     {
-        VerifyOrReturn(!sThreadDirectLinked.load(std::memory_order_relaxed));
-#if OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
-        CHIP_ERROR err = SystemLayer().ScheduleLambda([extAddress] { NotifyResolverThreadDirectLinked(extAddress); });
-        if (err != CHIP_NO_ERROR)
-        {
-            ChipLogError(AppServer, "Failed to schedule Thread Direct link preparation: %" CHIP_ERROR_FORMAT, err.Format());
-        }
-#else
-        sThreadDirectLinked.store(true, std::memory_order_relaxed);
-        AppEvent event = {};
-        event.Handler  = DrainPendingThreadDirectWork;
-        BaseApplication::PostEvent(&event);
-#endif // OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
+        ForwardThreadDirectEvent(&chip::AddressResolve::Impl::Resolver::OnThreadDirectLinked, extAddress);
     }
-    void OnThreadDirectUnlinked(const otExtAddress &) override
+    void OnThreadDirectUnlinked(const otExtAddress & extAddress) override
     {
-        sThreadDirectLinked.store(false, std::memory_order_relaxed);
-#if OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
-        CHIP_ERROR err = PlatformMgr().ScheduleWork(NotifyResolverThreadDirectUnlinked);
-        if (err != CHIP_NO_ERROR)
-        {
-            ChipLogError(AppServer, "Failed to schedule Thread Direct unlink notification: %" CHIP_ERROR_FORMAT, err.Format());
-        }
-#endif // OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
+        ForwardThreadDirectEvent(&chip::AddressResolve::Impl::Resolver::OnThreadDirectUnlinked, extAddress);
     }
-    void OnThreadDirectLinkFailed(const otExtAddress &) override
+    void OnThreadDirectLinkFailed(const otExtAddress & extAddress) override
     {
-        sThreadDirectLinked.store(false, std::memory_order_relaxed);
-#if OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
-        CHIP_ERROR err = PlatformMgr().ScheduleWork(NotifyResolverThreadDirectLinkFailed);
-        if (err != CHIP_NO_ERROR)
-        {
-            ChipLogError(AppServer, "Failed to schedule Thread Direct failure notification: %" CHIP_ERROR_FORMAT, err.Format());
-        }
-#endif // OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
+        ForwardThreadDirectEvent(&chip::AddressResolve::Impl::Resolver::OnThreadDirectLinkFailed, extAddress);
     }
+
+    void OnThreadDirectLinkUp(const chip::PeerId & peerId) override { InvalidateThreadDirectPeerSessions(peerId); }
+    void OnThreadDirectLinkDown(const chip::PeerId & peerId) override { InvalidateThreadDirectPeerSessions(peerId); }
 };
 
 ThreadDirectLinkDelegate sThreadDirectLinkDelegate;
-#endif // SL_USE_THREAD_DIRECT
+#endif // SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
 
 } // namespace
 
@@ -454,16 +366,6 @@ CHIP_ERROR BaseApplication::StartAppTask(osThreadFunc_t taskFunction)
         ChipLogError(AppServer, "Failed to allocate app event queue");
         appError(APP_ERROR_EVENT_QUEUE_FAILED);
     }
-
-#if SL_USE_THREAD_DIRECT
-    sPendingThreadDirectWorkQueue = osMessageQueueNew(kPendingThreadDirectWorkQueueSize, sizeof(PendingThreadDirectWork),
-                                                       &pendingThreadDirectWorkQueueAttr);
-    if (sPendingThreadDirectWorkQueue == nullptr)
-    {
-        ChipLogError(AppServer, "Failed to allocate pending Thread Direct work queue");
-        appError(APP_ERROR_EVENT_QUEUE_FAILED);
-    }
-#endif // SL_USE_THREAD_DIRECT
 
     // Start App task.
     sAppTaskHandle = osThreadNew(taskFunction, &sAppEventQueue, &appTaskAttr);
@@ -610,9 +512,10 @@ CHIP_ERROR BaseApplication::BaseInit()
 
     err = chip::Server::GetInstance().GetFabricTable().AddFabricDelegate(&sAppDelegate);
 
-#if SL_USE_THREAD_DIRECT
+#if SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
+    ThreadDirectResolver().SetThreadDirectLinkObserver(&sThreadDirectLinkDelegate);
     ThreadStackMgrImpl().SetThreadDirectDelegate(&sThreadDirectLinkDelegate);
-#endif // SL_USE_THREAD_DIRECT
+#endif // SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
 
     return err;
 }
@@ -1123,33 +1026,6 @@ void BaseApplication::DispatchEvent(AppEvent * aEvent)
     {
         ChipLogError(AppServer, "Nullptr event received or no handler. Dropping it.");
     }
-}
-
-CHIP_ERROR BaseApplication::ScheduleWorkGatedOnThreadDirectLink(chip::DeviceLayer::AsyncWorkFunct work, intptr_t arg,
-                                                             chip::DeviceLayer::AsyncWorkFunct onCancel)
-{
-#if SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
-    if (sThreadDirectLinked.load(std::memory_order_relaxed))
-    {
-        return PlatformMgr().ScheduleWork(work, arg);
-    }
-    otExtAddress extAddress;
-    ReturnErrorOnFailure(chip::DeviceLayer::Internal::PreCommissioning::GetInstance().GetTargetExtAddress(extAddress));
-
-    PendingThreadDirectWork pending{ work, arg, onCancel };
-    osStatus_t queueStatus = osMessageQueuePut(sPendingThreadDirectWorkQueue, &pending, osPriorityNormal, 0);
-    VerifyOrReturnError(queueStatus == osOK, CHIP_ERROR_NO_MEMORY,
-                        ChipLogError(AppServer, "Failed to queue pending Thread Direct work"));
-    CHIP_ERROR wakeupErr = ThreadStackMgrImpl().ThreadDirectSendWakeup(extAddress);
-    if (wakeupErr != CHIP_NO_ERROR)
-    {
-        ChipLogError(AppServer, "Failed to send Thread Direct wakeup: %" CHIP_ERROR_FORMAT, wakeupErr.Format());
-    }
-    return CHIP_NO_ERROR;
-#else
-    static_cast<void>(onCancel);
-    return PlatformMgr().ScheduleWork(work, arg);
-#endif // SL_USE_THREAD_DIRECT
 }
 
 void BaseApplication::ScheduleFactoryReset()

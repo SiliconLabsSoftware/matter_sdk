@@ -66,10 +66,7 @@ public:
 
     /// Returns CHIP_ERROR_NOT_FOUND if no peer matches. On failure, `peer` is unchanged.
     CHIP_ERROR FindPeer(const PeerId & peerId, ThreadDirectPeer & peer) const;
-    CHIP_ERROR FindPeer(const otExtAddress & extAddress, ThreadDirectPeer & peer) const;
 
-    // Retained for the single-target app queue until it is removed.
-    CHIP_ERROR GetTargetExtAddress(otExtAddress & extAddress) const;
 private:
     // All Load or Setup functions must be called before Server::Init() to ensure the fabric is loaded before the server is started.
     // These methods will perform the writes to the NVM3, they can be recycled for OOB commissioning.

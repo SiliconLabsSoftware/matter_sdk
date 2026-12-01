@@ -291,19 +291,6 @@ CHIP_ERROR PreCommissioning::FindPeer(const PeerId & peerId, ThreadDirectPeer & 
     return CHIP_NO_ERROR;
 }
 
-CHIP_ERROR PreCommissioning::FindPeer(const otExtAddress & extAddress, ThreadDirectPeer & peer) const
-{
-    VerifyOrReturnError(memcmp(mPeer.extAddress.m8, extAddress.m8, sizeof(extAddress.m8)) == 0, CHIP_ERROR_NOT_FOUND);
-    peer = mPeer;
-    return CHIP_NO_ERROR;
-}
-
-CHIP_ERROR PreCommissioning::GetTargetExtAddress(otExtAddress & extAddress) const
-{
-    extAddress = mPeer.extAddress;
-    return CHIP_NO_ERROR;
-}
-
 CHIP_ERROR PreCommissioning::SetupThread()
 {
 #ifdef USE_HARDCODED_VALUES
