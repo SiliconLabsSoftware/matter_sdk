@@ -112,6 +112,11 @@ void SLApplyBLEDeviceConfiguration(sl_wifi_device_configuration_t * configuratio
         );
     configuration->boot_config.ble_ext_feature_bit_map =
         (SL_SI91X_BLE_NUM_CONN_EVENTS(RSI_BLE_NUM_CONN_EVENTS) | SL_SI91X_BLE_NUM_REC_BYTES(RSI_BLE_NUM_REC_BYTES));
+#if defined(SL_MATTER_ENABLE_HTTP_SERVICE) && SL_MATTER_ENABLE_HTTP_SERVICE
+    // feature bit map for low power mode which moves code to RAM from flash, also increases power usage by ~25%
+    // NOTE: Only disable for HTTP service to conserve RAM for HTTP client SSL handshake
+    configuration->boot_config.ext_custom_feature_bit_map &= ~SL_SI91X_EXT_FEAT_LOW_POWER_MODE;
+#endif // defined(SL_MATTER_ENABLE_HTTP_SERVICE) && SL_MATTER_ENABLE_HTTP_SERVICE
 }
 #endif // SLI_SI91X_ENABLE_BLE
 
