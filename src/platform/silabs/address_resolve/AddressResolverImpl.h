@@ -229,10 +229,14 @@ private:
     {
         PeerId peerId{};
         otExtAddress extAddress{};
-        TDState state = TDState::kIdle;
+        TDState state    = TDState::kIdle;
+        CHIP_ERROR error = CHIP_NO_ERROR;
     };
 
     static void OnLinkTimeout(System::Layer * layer, void * context);
+    /// Fails the lookups still held by idle links.
+    static void OnFailIdleLinkLookups(System::Layer * layer, void * context);
+    bool HasHeldLookups(const PeerId & peerId);
 
     ThreadDirectLink * FindLink(const otExtAddress & extAddress);
     /// Returns the peer's link, or claims an idle slot for it. Returns nullptr if every slot is in use.

@@ -220,15 +220,25 @@ chip::AddressResolve::Impl::Resolver & ThreadDirectResolver()
     return static_cast<chip::AddressResolve::Impl::Resolver &>(chip::AddressResolve::Resolver::Instance());
 }
 
-void InvalidateThreadDirectPeerSessions(const chip::PeerId & peerId)
+/// Link down: the transport is gone, so sessions are expired to fail in-flight exchanges now instead of
+/// retransmitting until MRP gives up. Link up: nothing is in flight, defunct keeps stale sessions from being reused.
+void InvalidateThreadDirectPeerSessions(const chip::PeerId & peerId, bool linkUp)
 {
     auto & server       = chip::Server::GetInstance();
     const auto * fabric = server.GetFabricTable().FindFabricWithCompressedId(peerId.GetCompressedFabricId());
     VerifyOrReturn(fabric != nullptr, ChipLogError(AppServer, "Thread Direct peer fabric not found"));
 
-    server.GetSecureSessionManager().MarkSessionsAsDefunct(chip::ScopedNodeId(peerId.GetNodeId(), fabric->GetFabricIndex()),
-                                                           chip::MakeOptional(chip::Transport::SecureSession::Type::kCASE));
-    ChipLogProgress(AppServer, "TD link changed: peer CASE sessions marked defunct");
+    const chip::ScopedNodeId node(peerId.GetNodeId(), fabric->GetFabricIndex());
+    if (linkUp)
+    {
+        server.GetSecureSessionManager().MarkSessionsAsDefunct(node, chip::MakeOptional(chip::Transport::SecureSession::Type::kCASE));
+        ChipLogProgress(AppServer, "TD link up: peer CASE sessions marked defunct");
+    }
+    else
+    {
+        server.GetSecureSessionManager().ExpireAllSessions(node);
+        ChipLogProgress(AppServer, "TD link down: peer sessions expired");
+    }
 }
 
 void ForwardThreadDirectEvent(void (chip::AddressResolve::Impl::Resolver::*handler)(const otExtAddress &),
@@ -241,8 +251,8 @@ void ForwardThreadDirectEvent(void (chip::AddressResolve::Impl::Resolver::*handl
     }
 }
 
-/// Forwards link events from the OpenThread context to the resolver, which owns the link state. Sessions are
-/// marked defunct on both link edges, so the next command resumes CASE once the link is back up.
+/// Forwards link events from the OpenThread context to the resolver, which owns the link state. Peer sessions
+/// are invalidated on both link edges, so the next command resumes CASE once the link is back up.
 class ThreadDirectLinkDelegate : public chip::DeviceLayer::ThreadDirectDelegate,
                                  public chip::AddressResolve::Impl::ThreadDirectLinkObserver
 {
@@ -260,8 +270,8 @@ public:
         ForwardThreadDirectEvent(&chip::AddressResolve::Impl::Resolver::OnThreadDirectLinkFailed, extAddress);
     }
 
-    void OnThreadDirectLinkUp(const chip::PeerId & peerId) override { InvalidateThreadDirectPeerSessions(peerId); }
-    void OnThreadDirectLinkDown(const chip::PeerId & peerId) override { InvalidateThreadDirectPeerSessions(peerId); }
+    void OnThreadDirectLinkUp(const chip::PeerId & peerId) override { InvalidateThreadDirectPeerSessions(peerId, true); }
+    void OnThreadDirectLinkDown(const chip::PeerId & peerId) override { InvalidateThreadDirectPeerSessions(peerId, false); }
 };
 
 ThreadDirectLinkDelegate sThreadDirectLinkDelegate;
