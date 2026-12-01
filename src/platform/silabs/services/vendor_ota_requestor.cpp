@@ -16,8 +16,8 @@
  *    limitations under the License.
  */
 
-#include "vendor_ota_requestor.h"
 #include "http_client.h"
+#include "vendor_ota_requestor.h"
 
 #include <app/CommandHandler.h>
 #include <app/clusters/ota-requestor/CodegenIntegration.h>
@@ -288,11 +288,11 @@ CHIP_ERROR VendorOTARequestor::EnsureHttpClientStarted()
 
 void VendorOTARequestor::OnHttpClientInitDone(CHIP_ERROR result, void * context)
 {
-    auto * self              = static_cast<VendorOTARequestor *>(context);
-    self->mClientInitPending = false;
+    auto * self = static_cast<VendorOTARequestor *>(context);
     if (result == CHIP_NO_ERROR)
     {
-        self->mClientReady = true;
+        self->mClientReady       = true;
+        self->mClientInitPending = false;
         ChipLogDetail(SoftwareUpdate, "[HTTPS-OTA] client start: started");
         return;
     }
