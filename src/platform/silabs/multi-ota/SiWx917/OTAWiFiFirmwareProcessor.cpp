@@ -86,8 +86,12 @@ CHIP_ERROR OTAWiFiFirmwareProcessor::ProcessInternal(ByteSpan & block)
         ByteSpan rpsContentSpan = block.SubSpan(kAlignmentBytes);
 
         // Send RPS header
-        status       = sl_si91x_fwup_start(rpsHeaderSpan.data());
-        status       = sl_si91x_fwup_load(rpsHeaderSpan.data(), rpsHeaderSpan.size());
+        status = sl_si91x_fwup_start(rpsHeaderSpan.data());
+        VerifyOrReturnError(status == SL_STATUS_OK, CHIP_ERROR_INTERNAL,
+                            ChipLogError(SoftwareUpdate, "sl_si91x_fwup_start() failed  0x%lx", static_cast<uint32_t>(status)));
+        status = sl_si91x_fwup_load(rpsHeaderSpan.data(), rpsHeaderSpan.size());
+        VerifyOrReturnError(status == SL_STATUS_OK || status == SL_STATUS_SI91X_FW_UPDATE_DONE, CHIP_ERROR_INTERNAL,
+                            ChipLogError(SoftwareUpdate, "sl_si91x_fwup_load() failed  0x%lx", static_cast<uint32_t>(status)));
         mFWchunkType = SL_FWUP_RPS_CONTENT;
 
         // Send the rest of the block as content, if any
