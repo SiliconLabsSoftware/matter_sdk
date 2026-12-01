@@ -172,7 +172,7 @@ void VendorOTARequestor::Init(HttpsDownloader & httpsDownloader,
 
 CHIP_ERROR VendorOTARequestor::GetPeriodicUrl(MutableCharSpan & outUrl)
 {
-    VerifyOrReturnError(mPeriodicUrlLen > 0, CHIP_ERROR_NOT_FOUND);
+    VerifyOrReturnError(mPeriodicUrlLen > 0, CHIP_ERROR_INVALID_ARGUMENT);
     return CopyCharSpanToMutableCharSpan(CharSpan(mPeriodicUrl, mPeriodicUrlLen), outUrl);
 }
 
