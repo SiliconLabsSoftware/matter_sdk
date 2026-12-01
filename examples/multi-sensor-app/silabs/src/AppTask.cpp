@@ -413,9 +413,10 @@ CHIP_ERROR AppTask::GetTemperatureAndHumidity([[maybe_unused]] int16_t & tempera
                         ChipLogError(AppServer, "Temperature cluster not found on endpoint %u", kTemperatureSensorEndpoint));
 
     DataModel::Nullable<int16_t> maxTempMeasuredValue = tempCluster->GetMaxMeasuredValue();
-    // Value() on a null Nullable asserts, and a non-positive max makes the modulo below invalid.
-    VerifyOrReturnError(!maxTempMeasuredValue.IsNull() && maxTempMeasuredValue.Value() > 0, CHIP_ERROR_INCORRECT_STATE,
-                        ChipLogError(AppServer, "Temperature MaxMeasuredValue on endpoint %u is null or not positive",
+    // Value() on a null Nullable asserts, and a zero max makes the modulo below invalid.
+    // A negative max is legal for temperature, so only zero is rejected.
+    VerifyOrReturnError(!maxTempMeasuredValue.IsNull() && maxTempMeasuredValue.Value() != 0, CHIP_ERROR_INCORRECT_STATE,
+                        ChipLogError(AppServer, "Temperature MaxMeasuredValue on endpoint %u is null or zero",
                                      kTemperatureSensorEndpoint));
 
     DataModel::Nullable<int16_t> currentTempValue = tempCluster->GetMeasuredValue();
