@@ -201,12 +201,13 @@ void MatterAwsIncomingDataCb(void * arg, const char * topic, uint16_t topic_len,
     char * _cmd                     = strtok(const_cast<char *>(cmdString.c_str()), "/");
     char * value                    = strtok(NULL, "/");
     [[maybe_unused]] int32_t _value = 0;
+    [[maybe_unused]] bool parsed    = false;
     if (value != nullptr && value[0] != '\0')
     {
-        if (!chip::ArgParser::ParseInt(value, _value))
+        parsed = chip::ArgParser::ParseInt(value, _value);
+        if (!parsed)
         {
             ChipLogError(AppServer, "[MATTER_AWS] invalid or out-of-range value: %s", value);
-            _value = 0;
         }
     }
     ChipLogDetail(AppServer, "[MATTER_AWS] _value: %ld", _value);
@@ -269,10 +270,13 @@ void MatterAwsIncomingDataCb(void * arg, const char * topic, uint16_t topic_len,
     cmdIndex = GetCommandStringIndex(WindowMqttControlCmd, COUNT_OF(WindowMqttControlCmd), _cmd);
     if (cmdIndex != kStringNotFound)
     {
-        chip::DeviceLayer::PlatformMgr().LockChipStack();
-        WindowMqttControlCmd[cmdIndex].action.setPosition(kEndpointId,
-                                                          (chip::app::Clusters::WindowCovering::NPercent100ths) _value);
-        chip::DeviceLayer::PlatformMgr().UnlockChipStack();
+        if (parsed)
+        {
+            chip::DeviceLayer::PlatformMgr().LockChipStack();
+            WindowMqttControlCmd[cmdIndex].action.setPosition(kEndpointId,
+                                                              (chip::app::Clusters::WindowCovering::NPercent100ths) _value);
+            chip::DeviceLayer::PlatformMgr().UnlockChipStack();
+        }
         return;
     }
 #endif // ZCL_USING_WINDOW_COVERING_CLUSTER_SERVER
@@ -281,9 +285,12 @@ void MatterAwsIncomingDataCb(void * arg, const char * topic, uint16_t topic_len,
     cmdIndex = GetCommandStringIndex(thermostatMqttControlCmd, COUNT_OF(thermostatMqttControlCmd), _cmd);
     if (cmdIndex != kStringNotFound)
     {
-        chip::DeviceLayer::PlatformMgr().LockChipStack();
-        thermostatMqttControlCmd[cmdIndex].action.setAttribute(kEndpointId, _value);
-        chip::DeviceLayer::PlatformMgr().UnlockChipStack();
+        if (parsed)
+        {
+            chip::DeviceLayer::PlatformMgr().LockChipStack();
+            thermostatMqttControlCmd[cmdIndex].action.setAttribute(kEndpointId, _value);
+            chip::DeviceLayer::PlatformMgr().UnlockChipStack();
+        }
         return;
     }
 
