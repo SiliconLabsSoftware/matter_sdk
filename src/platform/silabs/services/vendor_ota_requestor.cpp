@@ -22,6 +22,8 @@
 #include <app/CommandHandler.h>
 #include <app/clusters/ota-requestor/CodegenIntegration.h>
 #include <lib/support/CodeUtils.h>
+#include <lib/support/StringBuilder.h>
+#include <lib/support/StringSplitter.h>
 #include <lib/support/logging/CHIPLogging.h>
 #include <platform/CHIPDeviceLayer.h>
 #include <platform/silabs/SilabsConfig.h>
@@ -67,19 +69,6 @@ constexpr CharSpan kHttpsScheme      = "https://"_span;
 constexpr uint16_t kDefaultHttpsPort = 443;
 
 constexpr char kHttpTlsCaCertificate[] = SL_MATTER_HTTP_TLS_CA_CERTIFICATE;
-
-bool FindFirst(CharSpan span, char ch, size_t & outIndex)
-{
-    for (size_t i = 0; i < span.size(); ++i)
-    {
-        if (span[i] == ch)
-        {
-            outIndex = i;
-            return true;
-        }
-    }
-    return false;
-}
 
 CHIP_ERROR ParsePort(CharSpan digits, uint16_t & port)
 {
@@ -192,24 +181,38 @@ CHIP_ERROR VendorOTARequestor::ComposeImageUri(CharSpan uri, MutableCharSpan & s
     VerifyOrReturnError(uri.size() >= kHttpsScheme.size(), CHIP_ERROR_INVALID_ARGUMENT);
     VerifyOrReturnError(uri.SubSpan(0, kHttpsScheme.size()).data_equal(kHttpsScheme), CHIP_ERROR_INVALID_ARGUMENT);
 
-    port                = kDefaultHttpsPort;
-    CharSpan rest       = uri.SubSpan(kHttpsScheme.size());
-    size_t slashPos     = 0;
-    const bool hasSlash = FindFirst(rest, '/', slashPos);
+    CharSpan rest = uri.SubSpan(kHttpsScheme.size());
 
-    CharSpan authority = hasSlash ? rest.SubSpan(0, slashPos) : rest;
-    CharSpan pathSpan  = hasSlash ? rest.SubSpan(slashPos) : CharSpan();
+    StringBuilder<HttpsDownloader::kMaxUrlLen> restBuf;
+    restBuf.Add(rest.data(), rest.size());
+    VerifyOrReturnError(restBuf.Fit(), CHIP_ERROR_INVALID_ARGUMENT);
 
-    size_t colonPos = 0;
-    CharSpan host;
-    if (FindFirst(authority, ':', colonPos))
+    StringSplitter pathSplitter(restBuf.c_str(), '/');
+    CharSpan authority;
+    VerifyOrReturnError(pathSplitter.Next(authority), CHIP_ERROR_INVALID_ARGUMENT);
+
+    CharSpan pathSpan;
+    if (pathSplitter.Next(pathSpan))
     {
-        host = authority.SubSpan(0, colonPos);
-        ReturnErrorOnFailure(ParsePort(authority.SubSpan(colonPos + 1), port));
+        // First segment was authority; remaining text still starts at '/'.
+        pathSpan = CharSpan::fromCharString(authority.data() + authority.size());
     }
-    else
+
+    // Authority may include ":port", so size can exceed kMaxHostLen.
+    StringBuilder<HttpsDownloader::kMaxUrlLen> authorityBuf;
+    authorityBuf.Add(authority.data(), authority.size());
+    VerifyOrReturnError(authorityBuf.Fit(), CHIP_ERROR_INVALID_ARGUMENT);
+
+    StringSplitter hostPortSplitter(authorityBuf.c_str(), ':');
+    CharSpan host;
+    CharSpan portDigits;
+    VerifyOrReturnError(hostPortSplitter.Next(host), CHIP_ERROR_INVALID_ARGUMENT);
+    port = kDefaultHttpsPort;
+    if (hostPortSplitter.Next(portDigits))
     {
-        host = authority;
+        CharSpan extra;
+        VerifyOrReturnError(!hostPortSplitter.Next(extra), CHIP_ERROR_INVALID_ARGUMENT);
+        ReturnErrorOnFailure(ParsePort(portDigits, port));
     }
 
     VerifyOrReturnError(host.size() > 0 && host.size() < HttpsDownloader::kMaxHostLen, CHIP_ERROR_INVALID_ARGUMENT);
