@@ -236,8 +236,11 @@ void InvalidateThreadDirectPeerSessions(const chip::PeerId & peerId, bool linkUp
     }
     else
     {
+        // A CASE handshake in progress runs on an unsecured exchange that expiry does not reach, so its setup is
+        // released to fail now. Released first: a setup started from an expiry callback must not be released.
+        server.GetCASESessionManager()->ReleaseSession(node);
         server.GetSecureSessionManager().ExpireAllSessions(node);
-        ChipLogProgress(AppServer, "TD link down: peer sessions expired");
+        ChipLogProgress(AppServer, "TD link down: peer session setup released, sessions expired");
     }
 }
 
