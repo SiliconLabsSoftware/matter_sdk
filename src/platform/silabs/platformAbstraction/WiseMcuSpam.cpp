@@ -219,7 +219,7 @@ uint8_t SilabsPlatform::GetButtonState(uint8_t button)
 extern "C" void gpio_uulp_pin_interrupt_callback(uint32_t pin_intr)
 {
     // UULP_GPIO_2 is used to detect the button 0 press
-    VerifyOrReturn(pin_intr == RTE_UULP_GPIO_2_PIN, ChipLogError(DeviceLayer, "invalid pin interrupt: %ld", pin_intr));
+    VerifyOrReturn(pin_intr == RTE_UULP_GPIO_2_PIN, ChipLogError(DeviceLayer, "invalid pin interrupt: %" PRIu32, pin_intr));
     sl_status_t status      = SL_STATUS_OK;
     uint8_t pin_intr_status = sl_si91x_gpio_get_uulp_npss_pin(pin_intr);
     if (pin_intr_status == LOW)
@@ -228,7 +228,7 @@ extern "C" void gpio_uulp_pin_interrupt_callback(uint32_t pin_intr)
         // NOTE: the GPIO is masked since the interrupt is invoked before scheduler is started, thus this is required to hand over
         // control to scheduler, the PIN is unmasked in the power manager flow before going to sleep
         status = sl_si91x_gpio_driver_mask_set_uulp_npss_interrupt(pin_intr);
-        VerifyOrReturn(status == SL_STATUS_OK, ChipLogError(DeviceLayer, "failed to mask interrupt: %ld", status));
+        VerifyOrReturn(status == SL_STATUS_OK, ChipLogError(DeviceLayer, "failed to mask interrupt: %" PRIu32, status));
     }
 }
 #if SL_MATTER_GN_BUILD == 0
