@@ -37,9 +37,13 @@ CHIP_ERROR LiveViewStartCommand::RunCommand()
     // Use provided stream usage or default to 3 (LiveView)
     uint8_t streamUsage = mStreamUsage.HasValue() ? mStreamUsage.Value() : 3;
 
-    return camera::DeviceManager::Instance().AllocateVideoStream(mPeerNodeId, streamUsage, camera::WebRTCOfferType::kProvideOffer,
-                                                                 mMinResWidth, mMinResHeight, mMinFrameRate, mMinBitRate,
-                                                                 mAudioStreamId);
+    ReturnErrorOnFailure(camera::DeviceManager::Instance().AllocateVideoStream(
+        mPeerNodeId, streamUsage, camera::WebRTCOfferType::kProvideOffer, mMinResWidth, mMinResHeight, mMinFrameRate, mMinBitRate,
+        mAudioStreamId));
+
+    // VideoStreamAllocate and the WebRTC session setup continue asynchronously.
+    SetCommandExitStatus(CHIP_NO_ERROR);
+    return CHIP_NO_ERROR;
 }
 
 CHIP_ERROR LiveViewStopCommand::RunCommand()
@@ -48,5 +52,9 @@ CHIP_ERROR LiveViewStopCommand::RunCommand()
 
     camera::DeviceManager::Instance().StopVideoStream(mVideoStreamID);
 
-    return camera::DeviceManager::Instance().DeallocateVideoStream(mPeerNodeId, mVideoStreamID);
+    ReturnErrorOnFailure(camera::DeviceManager::Instance().DeallocateVideoStream(mPeerNodeId, mVideoStreamID));
+
+    // VideoStreamDeallocate continues asynchronously.
+    SetCommandExitStatus(CHIP_NO_ERROR);
+    return CHIP_NO_ERROR;
 }

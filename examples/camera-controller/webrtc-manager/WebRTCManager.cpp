@@ -176,11 +176,15 @@ CHIP_ERROR WebRTCManager::HandleAnswer(const WebRTCSessionStruct & session, cons
     // Schedule ProvideICECandidates() to run in a subsequent event loop iteration.
     // Since the transport is TCP, this guarantees that the StatusResponse for the Answer command
     // is transmitted and processed by the peer before the ProvideICECandidates command is received.
-    SuccessOrDie(DeviceLayer::SystemLayer().ScheduleLambda([this]() {
+    // The session ID is assigned by the provider and only known from the Answer in the ProvideOffer flow.
+    uint16_t sessionId = session.id;
+    SuccessOrDie(DeviceLayer::SystemLayer().ScheduleLambda([this, sessionId]() {
         if (!mPeerConnection)
+        {
             return;
+        }
 
-        LogErrorOnFailure(ProvideICECandidates(mPendingSdpContext.sessionId));
+        LogErrorOnFailure(ProvideICECandidates(sessionId));
     }));
 
     return CHIP_NO_ERROR;

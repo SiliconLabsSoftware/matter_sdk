@@ -528,23 +528,21 @@ class MainWindow(QMainWindow):
             if audio_stream is None:
                 return False, error
 
-        before = await self._controller.allocated_stream_ids("allocated-video-streams", self.node, self.endpoint) or []
         for receiver in (self._video, self._audio):
             if receiver is not None:
                 receiver.reset()
+        log_offset = self._controller.log_size()
         result = await self._controller.start_live_view(self.node, width, height, LIVE_VIEW_FRAME_RATE, audio_stream)
         if not result.ok:
             await self._release_audio(audio_stream)
             return False, f"liveview start: {result.error}"
 
         # The controller allocates the video stream asynchronously: find its ID.
-        video_stream = None
+        video_stream = self._controller.live_view_stream_id(log_offset)
         deadline = time.monotonic() + STREAM_ID_TIMEOUT
         while video_stream is None and time.monotonic() < deadline:
-            await asyncio.sleep(1.0)
-            streams = await self._controller.allocated_stream_ids("allocated-video-streams", self.node, self.endpoint)
-            new = [stream for stream in (streams or []) if stream not in before]
-            video_stream = new[0] if new else None
+            await asyncio.sleep(0.5)
+            video_stream = self._controller.live_view_stream_id(log_offset)
         self._live = LiveView(video_stream, audio_stream)
         if video_stream is None:
             return False, "no video stream allocated by the camera (VideoStreamAllocate rejected?)"

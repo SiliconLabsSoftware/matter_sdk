@@ -347,6 +347,14 @@ private:
 
     GstElement * CreateSnapshotPipeline(const std::string & device, int width, int height, int quality, int frameRate,
                                         const std::string & filename, CameraError & error);
+
+    // The camera can only be streamed by one pipeline: while a video pipeline runs, snapshots are taken from it.
+    GstElement * GetRunningVideoPipeline() const;
+    CameraError CaptureSnapshotFromVideo(GstElement * videoPipeline, const VideoResolutionStruct & resolution,
+                                         std::vector<uint8_t> & outImage);
+    CameraError CaptureSnapshotFromCamera(const VideoResolutionStruct & resolution, std::vector<uint8_t> & outImage);
+    void StopSnapshotPipelines();
+    void StartAllocatedSnapshotPipelines();
     CameraError SetV4l2Control(uint32_t controlId, int value);
 
     bool MatchClosestSnapshotParams(const VideoResolutionStruct & requested, VideoResolutionStruct & outResolution,

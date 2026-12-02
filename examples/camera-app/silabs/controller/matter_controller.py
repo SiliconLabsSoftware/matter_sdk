@@ -46,6 +46,8 @@ FEATURE_SNAPSHOT = 0x04
 FEATURE_PRIVACY = 0x08
 FEATURE_SPEAKER = 0x10
 FEATURE_IMAGE_CONTROL = 0x20
+FEATURE_WATERMARK = 0x40
+FEATURE_ON_SCREEN_DISPLAY = 0x80
 FEATURE_NAMES = [(FEATURE_VIDEO, "Video"), (FEATURE_AUDIO, "Audio"), (FEATURE_SNAPSHOT, "Snapshot"),
                  (FEATURE_PRIVACY, "Privacy"), (FEATURE_SPEAKER, "Speaker"), (FEATURE_IMAGE_CONTROL, "Image control")]
 
@@ -57,6 +59,8 @@ IMAGE_CODEC_JPEG = 0
 COMMAND_TIMEOUT = 20
 PAIRING_TIMEOUT = 180
 SNAPSHOT_TIMEOUT = 40
+# The camera writes the first image of a new snapshot stream once its camera pipeline is running.
+SNAPSHOT_STREAM_START_DELAY = 2.0
 
 # Replaces the GStreamer player chip-camera-controller starts for the live view: the UI receives
 # the RTP packets itself. Exits with the controller (its parent).
@@ -64,6 +68,9 @@ _PLAYER_STUB = """#!/bin/sh
 # Installed by camera_controller_ui.py: the UI displays the live view itself.
 while kill -0 "$PPID" 2>/dev/null; do sleep 1; done
 """
+
+# Logged by WebRTCManager::ProvideOffer once the camera answered VideoStreamAllocate.
+_LIVE_VIEW_STREAM_LINE = re.compile(rb"Tracking stream ID (\d+) for WebRTC session")
 
 _SNAPSHOT_DATA_LINE = re.compile(r"^\s*data: ([0-9A-F]*)\s*$")
 _SNAPSHOT_CONTINUATION_LINE = re.compile(r"^\s*\.{4}: ([0-9A-F]+)\s*$")
@@ -354,6 +361,26 @@ class CameraController:
             command += f" --audio-stream-id {audio_stream}"
         return await self.run(command)
 
+    def log_size(self) -> int:
+        try:
+            return os.path.getsize(self.log_path)
+        except OSError:
+            return 0
+
+    def live_view_stream_id(self, log_offset: int) -> Optional[int]:
+        """Video stream of the last live view started by the controller, logged after log_offset.
+
+        The camera may reuse an already allocated stream, so it cannot be found by comparing
+        AllocatedVideoStreams before and after the allocation.
+        """
+        try:
+            with open(self.log_path, "rb") as log:
+                log.seek(log_offset)
+                matches = _LIVE_VIEW_STREAM_LINE.findall(log.read())
+        except OSError:
+            return None
+        return int(matches[-1]) if matches else None
+
     async def stop_live_view(self, node: int, video_stream: int) -> CommandResult:
         return await self.run(f"liveview stop {node} {video_stream}")
 
@@ -367,10 +394,18 @@ class CameraController:
         frame_rate = int(capability.get("1", 30))
         arguments = (f"{IMAGE_CODEC_JPEG} {frame_rate} {resolution_argument(width, height)} "
                      f"{resolution_argument(width, height)} 90")
-        result = await self.invoke(AVSM, "snapshot-stream-allocate", arguments, node, endpoint)
+        # The camera requires these optional fields exactly when it has the matching feature.
+        options = []
+        if info.has(FEATURE_WATERMARK):
+            options.append("--WatermarkEnabled 0")
+        if info.has(FEATURE_ON_SCREEN_DISPLAY):
+            options.append("--OSDEnabled 0")
+        result = await self.invoke(AVSM, "snapshot-stream-allocate", arguments, node, endpoint,
+                                   options=" ".join(options))
         value = result.value()
         if not result.ok or not isinstance(value, dict):
             return None, f"SnapshotStreamAllocate: {result.error or 'no response'}"
+        await asyncio.sleep(SNAPSHOT_STREAM_START_DELAY)
         return int(value["0"]), ""
 
     async def capture_snapshot(self, node: int, endpoint: int, width: int, height: int,
