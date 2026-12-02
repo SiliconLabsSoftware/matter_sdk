@@ -26,7 +26,7 @@ namespace chip {
 namespace DeviceLayer {
 namespace Internal {
 
-// Matches DEFAULT_MRP_* in precommission/generate_precommission.py.
+// TODO: Confirm these are still the proper values
 inline constexpr ReliableMessageProtocolConfig kDefaultTargetMrpConfig{ System::Clock::Milliseconds32(2000),
                                                                         System::Clock::Milliseconds32(2000),
                                                                         System::Clock::Milliseconds16(4000) };
@@ -64,7 +64,7 @@ public:
 
     CHIP_ERROR Init();
 
-    /// Returns CHIP_ERROR_NOT_FOUND if no peer matches. On failure, `peer` is unchanged.
+    /// Returns CHIP_ERROR_NOT_FOUND if no peer matches.
     CHIP_ERROR FindPeer(const PeerId & peerId, ThreadDirectPeer & peer) const;
 
 private:

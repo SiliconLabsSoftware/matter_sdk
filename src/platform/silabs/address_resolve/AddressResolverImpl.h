@@ -218,16 +218,15 @@ private:
 #if SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
     enum class TDState : uint8_t
     {
-        kIdle,    // No link and no attempt.
-        kLinking, // Wake burst sent, waiting for linked or link failed.
-        kLinked,  // Link up: held lookups are delivered.
+        kIdle,
+        kLinking,
+        kLinked,
     };
 
     static void OnLinkTimeout(System::Layer * layer, void * context);
-    /// Fails the held lookups if the link is still idle.
     static void OnFailHeldLookups(System::Layer * layer, void * context);
 
-    /// Whether `extAddress` is the address of the peer owning the link.
+    /// Whether extAddress is the address of the peer owning the link.
     bool IsLinkPeer(const otExtAddress & extAddress) const;
 
     /// Ensures a link attempt is in progress or the link is up, using OpenThread to correct a stale state.

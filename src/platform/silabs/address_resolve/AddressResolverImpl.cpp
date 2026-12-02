@@ -601,7 +601,6 @@ CHIP_ERROR Resolver::RequestLink(const otExtAddress & extAddress)
         return CHIP_NO_ERROR;
 
     case TDState::kLinked:
-        // An unknown OpenThread state keeps the link; a lost link shows up as a failed send.
         VerifyOrReturnError(DeviceLayer::ThreadStackMgrImpl().VerifyThreadDirectConnected(extAddress) == CHIP_ERROR_NOT_CONNECTED,
                             CHIP_NO_ERROR);
         ChipLogError(Discovery, "TD: link to " ChipLogFormatPeerId " lost without an unlinked event",
@@ -659,7 +658,6 @@ void Resolver::SetLinkFailed(CHIP_ERROR error)
     ChipLogError(Discovery, "TD: link to " ChipLogFormatPeerId " failed: %" CHIP_ERROR_FORMAT, ChipLogValuePeerId(mLinkPeerId),
                  error.Format());
 
-    // Failed from a scheduled callback, as this may run inside LookupNode.
     CHIP_ERROR err = mSystemLayer->ScheduleWork(OnFailHeldLookups, this);
     if (err != CHIP_NO_ERROR)
     {
@@ -702,8 +700,6 @@ void Resolver::OnThreadDirectUnlinked(const otExtAddress & extAddress)
     VerifyOrReturn(mSystemLayer != nullptr);
     VerifyOrReturn(IsLinkPeer(extAddress));
 
-    // A link attempt ends with a linked or link failed event; this one belongs to the previous link. The link down
-    // policy would release the session setup waiting for the attempt, so it is not applied.
     if (mLinkState == TDState::kLinking)
     {
         ChipLogProgress(Discovery, "TD unlinked while a link attempt is in progress, ignoring");

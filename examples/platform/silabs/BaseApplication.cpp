@@ -220,8 +220,7 @@ chip::AddressResolve::Impl::Resolver & ThreadDirectResolver()
     return static_cast<chip::AddressResolve::Impl::Resolver &>(chip::AddressResolve::Resolver::Instance());
 }
 
-/// Link down: the transport is gone, so sessions are expired to fail in-flight exchanges now instead of
-/// retransmitting until MRP gives up.
+// Link down: the transport is gone, so sessions are expired to fail in-flight instead of retransmitting until MRP gives up.
 void ExpireThreadDirectPeerSessions(const chip::PeerId & peerId)
 {
     auto & server       = chip::Server::GetInstance();
@@ -229,8 +228,6 @@ void ExpireThreadDirectPeerSessions(const chip::PeerId & peerId)
     VerifyOrReturn(fabric != nullptr, ChipLogError(AppServer, "Thread Direct peer fabric not found"));
 
     const chip::ScopedNodeId node(peerId.GetNodeId(), fabric->GetFabricIndex());
-    // A CASE handshake in progress runs on an unsecured exchange that expiry does not reach, so its setup is
-    // released to fail now. Released first: a setup started from an expiry callback must not be released.
     server.GetCASESessionManager()->ReleaseSession(node);
     server.GetSecureSessionManager().ExpireAllSessions(node);
     ChipLogProgress(AppServer, "TD link down: peer session setup released, sessions expired");
@@ -246,8 +243,7 @@ void ForwardThreadDirectEvent(void (chip::AddressResolve::Impl::Resolver::*handl
     }
 }
 
-/// Forwards link events from the OpenThread context to the resolver, which owns the link state. Peer sessions
-/// are expired on link down, so the next command resumes CASE once the link is back up.
+// Forwards link events from the OpenThread context to the resolver, which owns the link state.
 class ThreadDirectLinkDelegate : public chip::DeviceLayer::ThreadDirectDelegate,
                                  public chip::AddressResolve::Impl::ThreadDirectLinkObserver
 {
