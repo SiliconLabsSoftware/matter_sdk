@@ -224,3 +224,4 @@ SUB_ENDPOINT_ID=1 \
   accessory and NCP are on different fabrics, or the NCP holds a stale IPK.
   Factory-reset the NCP, decommission the accessory
   (`chip-tool pairing unpair <node-id>`) and re-run the script from step 2.
+- **FindOperationnalActive fails**. If this error happens during commissioning make sure to build the OTBR with `OTBR_MDNS=mDNSResponder`
