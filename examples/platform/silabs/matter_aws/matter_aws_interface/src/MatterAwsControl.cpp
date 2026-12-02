@@ -270,7 +270,7 @@ void MatterAwsIncomingDataCb(void * arg, const char * topic, uint16_t topic_len,
         VerifyOrReturn(parsed);
         chip::DeviceLayer::PlatformMgr().LockChipStack();
         WindowMqttControlCmd[cmdIndex].action.setPosition(kEndpointId,
-                                                            (chip::app::Clusters::WindowCovering::NPercent100ths) _value);
+                                                         (chip::app::Clusters::WindowCovering::NPercent100ths) _value);
         chip::DeviceLayer::PlatformMgr().UnlockChipStack();
         return;
     }
