@@ -89,7 +89,8 @@ void DeviceManager::Shutdown()
 
 CHIP_ERROR DeviceManager::AllocateVideoStream(NodeId nodeId, uint8_t streamUsage, WebRTCOfferType offerType,
                                               Optional<uint16_t> minWidth, Optional<uint16_t> minHeight,
-                                              Optional<uint16_t> minFrameRate, Optional<uint32_t> minBitRate)
+                                              Optional<uint16_t> minFrameRate, Optional<uint32_t> minBitRate,
+                                              Optional<uint16_t> audioStreamId)
 {
     ChipLogProgress(Camera, "Allocate a video stream on the camera device.");
 
@@ -105,9 +106,10 @@ CHIP_ERROR DeviceManager::AllocateVideoStream(NodeId nodeId, uint8_t streamUsage
     }
     else
     {
-        mNodeId      = nodeId;
-        mStreamUsage = streamUsage;
-        mOfferType   = offerType;
+        mNodeId        = nodeId;
+        mStreamUsage   = streamUsage;
+        mOfferType     = offerType;
+        mAudioStreamId = audioStreamId;
     }
 
     return error;
@@ -203,6 +205,11 @@ void DeviceManager::InitiateWebRTCSession(uint16_t videoStreamId)
     auto videoStreamIdNullable = app::DataModel::MakeNullable(videoStreamId);
     auto videoStreamIdOptional = MakeOptional(videoStreamIdNullable);
     auto streamUsage           = static_cast<StreamUsageEnum>(mStreamUsage);
+    Optional<app::DataModel::Nullable<uint16_t>> audioStreamIdOptional;
+    if (mAudioStreamId.HasValue())
+    {
+        audioStreamIdOptional.SetValue(app::DataModel::MakeNullable(mAudioStreamId.Value()));
+    }
 
     // Choose between ProvideOffer and SolicitOffer based on the configured offer type
     if (mOfferType == WebRTCOfferType::kProvideOffer)
@@ -211,14 +218,14 @@ void DeviceManager::InitiateWebRTCSession(uint16_t videoStreamId)
         err = WebRTCManager::Instance().ProvideOffer(app::DataModel::NullNullable, // session ID (null)
                                                      streamUsage,                  // stream‑usage field
                                                      videoStreamIdOptional,        // videoStreamId you just built
-                                                     NullOptional);                // audioStreamID (empty)
+                                                     audioStreamIdOptional);       // audioStreamID (empty for video only)
     }
     else // WebRTCOfferType::kSolicitOffer
     {
         ChipLogProgress(Camera, "Using SolicitOffer for WebRTC session establishment");
         err = WebRTCManager::Instance().SolicitOffer(streamUsage,           // stream‑usage field
                                                      videoStreamIdOptional, // videoStreamId you just built
-                                                     NullOptional);         // audioStreamID (empty)
+                                                     audioStreamIdOptional); // audioStreamID (empty for video only)
     }
 
     if (err != CHIP_NO_ERROR)

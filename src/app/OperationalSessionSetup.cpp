@@ -454,7 +454,12 @@ void OperationalSessionSetup::OnSessionEstablishmentError(CHIP_ERROR error, Sess
     // member instead of having a boolean
     // mTryingNextResultDueToSessionEstablishmentError, so we can recover the
     // error in UpdateDeviceData.
-    if (CHIP_ERROR_TIMEOUT == error || CHIP_ERROR_BUSY == error)
+    //
+    // A TCP connection lost during session establishment is specific to the address used: another
+    // resolved address of the peer may work (e.g. a host where link-local IPv6 TCP is filtered).
+    const bool tcpConnectionLost = mDeviceAddress.GetTransportType() == Transport::Type::kTcp &&
+        (CHIP_ERROR_CONNECTION_ABORTED == error || CHIP_ERROR_CONNECTION_CLOSED_UNEXPECTEDLY == error);
+    if (CHIP_ERROR_TIMEOUT == error || CHIP_ERROR_BUSY == error || tcpConnectionLost)
     {
 #if CHIP_DEVICE_CONFIG_ENABLE_AUTOMATIC_CASE_RETRIES
         // Make a copy of the ReliableMessageProtocolConfig, since our

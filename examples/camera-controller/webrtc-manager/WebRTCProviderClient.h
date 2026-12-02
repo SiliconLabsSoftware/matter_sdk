@@ -213,6 +213,8 @@ private:
 
     static void OnDeviceConnectionFailure(void * context, const chip::ScopedNodeId & peerId, CHIP_ERROR error);
 
+    void EstablishSession(chip::CASESessionManager & caseSessionMgr);
+
     static void OnSessionEstablishTimeout(chip::System::Layer * systemLayer, void * appState);
 
     void HandleSolicitOfferResponse(chip::TLV::TLVReader & data);
@@ -227,6 +229,9 @@ private:
     std::unique_ptr<chip::app::CommandSender> mCommandSender;
 
     State mState = State::Idle;
+
+    // Transport of the CASE session with the camera: TCP, or MRP once the peer is known to have no TCP server.
+    chip::TransportPayloadCapability mPayloadCapability = chip::TransportPayloadCapability::kLargePayload;
 
     chip::app::Clusters::WebRTCTransportRequestor::WebRTCTransportRequestorCluster * mRequestorServer = nullptr;
 

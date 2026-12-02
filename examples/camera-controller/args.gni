@@ -34,3 +34,8 @@ chip_tlv_validate_char_string_on_read = true
 chip_tlv_validate_char_string_on_write = true
 
 chip_device_config_enable_wifipaf = false
+
+# libdatachannel (WebRTC) is built against OpenSSL: Matter must use the same library. Another
+# backend such as BoringSSL, the macOS default, exports the same symbol names with a different ABI
+# and breaks libdatachannel at runtime (DTLS certificate generation).
+chip_crypto = "openssl"

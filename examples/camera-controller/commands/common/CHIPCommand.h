@@ -99,6 +99,12 @@ public:
         AddArgument("commissioner-vendor-id", 0, UINT16_MAX, &mCommissionerVendorId,
                     "The vendor id to use for camera-controller. If not provided, chip::VendorId::TestVendor1 (65521, 0xFFF1) will "
                     "be used.");
+        AddArgument("enable-tcp-server", 0, 1, &mEnableTcpServer,
+                    "Accept TCP connections and advertise TCP server support, so that cameras can open large payload sessions "
+                    "(WebRTC signaling) with the controller. Defaults to 0 (TCP client only).");
+        AddArgument("listen-port", 0, UINT16_MAX, &mListenPort,
+                    "Operational UDP (and TCP) port. Defaults to the configured port, or to an ephemeral port, or to "
+                    "5541 + commissioner index when the TCP server is enabled.");
     }
 
     /////////// Command Interface /////////
@@ -217,6 +223,8 @@ private:
     chip::Optional<chip::NodeId> mCommissionerNodeId;
     chip::Optional<chip::VendorId> mCommissionerVendorId;
     chip::Optional<uint16_t> mBleAdapterId;
+    chip::Optional<bool> mEnableTcpServer;
+    chip::Optional<uint16_t> mListenPort;
     chip::Optional<char *> mPaaTrustStorePath;
     chip::Optional<char *> mCDTrustStorePath;
     chip::Optional<bool> mUseMaxSizedCerts;

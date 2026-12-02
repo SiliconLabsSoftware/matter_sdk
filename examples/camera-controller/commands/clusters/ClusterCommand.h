@@ -83,7 +83,13 @@ public:
 
         if (data != nullptr)
         {
-            LogErrorOnFailure(RemoteDataModelLogger::LogCommandAsJSON(path, data));
+            // Snapshot so that the JSON logger does not advance the reader. The text log (hex for octet
+            // strings) keeps fields that the JSON output drops, such as octet strings of 1280 bytes or more.
+            chip::TLV::TLVReader logTlvReader;
+            logTlvReader.Init(*data);
+            LogErrorOnFailure(RemoteDataModelLogger::LogCommandAsJSON(path, &logTlvReader));
+            logTlvReader.Init(*data);
+            LogErrorOnFailure(DataModelLogger::LogCommand(path, &logTlvReader));
         }
     }
 

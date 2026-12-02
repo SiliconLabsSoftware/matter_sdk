@@ -70,6 +70,7 @@ CHIP_ERROR DeviceControllerFactory::Init(FactoryInitParams params)
     mSessionResumptionStorage  = params.sessionResumptionStorage;
     mEnableServerInteractions  = params.enableServerInteractions;
     mPreventDnssdPortOverwrite = params.preventDnssdPortOverwrite;
+    mEnableTcpServer           = params.enableTcpServer;
     mDataModelProvider         = params.dataModelProvider;
 
     // Initialize the system state. Note that it is left in a somewhat
@@ -98,6 +99,7 @@ CHIP_ERROR DeviceControllerFactory::ReinitSystemStateIfNecessary()
     params.fabricIndependentStorage  = mFabricIndependentStorage;
     params.enableServerInteractions  = mEnableServerInteractions;
     params.preventDnssdPortOverwrite = mPreventDnssdPortOverwrite;
+    params.enableTcpServer           = mEnableTcpServer;
     params.groupDataProvider         = mSystemState->GetGroupDataProvider();
     params.sessionKeystore           = mSystemState->GetSessionKeystore();
     params.fabricTable               = mSystemState->Fabrics();
@@ -135,10 +137,16 @@ CHIP_ERROR DeviceControllerFactory::InitSystemState(FactoryInitParams params)
 #endif // CONFIG_DEVICE_LAYER
 
 #if INET_CONFIG_ENABLE_TCP_ENDPOINT
+    // A TCP client by default. As a TCP server, the port must be fixed: it is advertised for UDP and TCP.
+    const bool tcpServer = params.enableTcpServer && params.listenPort != 0;
+    if (params.enableTcpServer && !tcpServer)
+    {
+        ChipLogError(Controller, "TCP server requested without a listen port: staying a TCP client");
+    }
     auto tcpListenParams = Transport::TcpListenParameters(stateParams.tcpEndPointManager)
                                .SetAddressType(IPAddressType::kIPv6)
                                .SetListenPort(params.listenPort)
-                               .SetServerListenEnabled(false); // Initialize as a TCP Client
+                               .SetServerListenEnabled(tcpServer);
 #endif
 
     if (params.dataModelProvider == nullptr)
@@ -199,7 +207,7 @@ CHIP_ERROR DeviceControllerFactory::InitSystemState(FactoryInitParams params)
                                                         Transport::TcpListenParameters(stateParams.tcpEndPointManager)
                                                             .SetAddressType(Inet::IPAddressType::kIPv4)
                                                             .SetListenPort(params.listenPort)
-                                                            .SetServerListenEnabled(false)
+                                                            .SetServerListenEnabled(tcpServer)
 #endif
 #endif
 #if CHIP_DEVICE_CONFIG_ENABLE_WIFIPAF

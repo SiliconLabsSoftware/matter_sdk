@@ -31,6 +31,8 @@ public:
         AddArgument("min-res-height", 0, UINT16_MAX, &mMinResHeight);
         AddArgument("min-framerate", 0, UINT16_MAX, &mMinFrameRate);
         AddArgument("min-bitrate", 0, UINT32_MAX, &mMinBitRate);
+        AddArgument("audio-stream-id", 0, UINT16_MAX, &mAudioStreamId,
+                    "Allocated audio stream to add to the WebRTC session. Video only when absent.");
     }
 
     /////////// CHIPCommand Interface /////////
@@ -45,6 +47,7 @@ private:
     chip::Optional<uint16_t> mMinResHeight;
     chip::Optional<uint16_t> mMinFrameRate;
     chip::Optional<uint32_t> mMinBitRate;
+    chip::Optional<uint16_t> mAudioStreamId;
 };
 
 class LiveViewStopCommand : public CHIPCommand

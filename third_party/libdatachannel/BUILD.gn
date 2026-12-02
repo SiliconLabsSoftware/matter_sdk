@@ -66,7 +66,9 @@ config("datachannel_config") {
   ]
 
   cflags_cc = [ "-Wno-shadow" ]
-  if (is_clang) {
+
+  # The "gcc" host toolchain of macOS uses Apple clang (gcc and g++ are clang).
+  if (is_clang || current_os == "mac") {
     # suppress known `libdatachannel` int conversion issues
     cflags = [ "-Wno-implicit-int-conversion" ]
   }
@@ -82,4 +84,16 @@ config("datachannel_config") {
 group("libdatachannel") {
   deps = [ ":build_libdatachannel" ]
   public_configs = [ ":datachannel_config" ]
+  if (current_os == "mac") {
+    # macOS has no system OpenSSL: use the one libdatachannel found (e.g. Homebrew).
+    public_configs += [ ":datachannel_openssl_config" ]
+  }
+}
+
+if (current_os == "mac") {
+  import("${build_root}/config/linux/pkg_config.gni")
+
+  pkg_config("datachannel_openssl_config") {
+    packages = [ "openssl" ]
+  }
 }

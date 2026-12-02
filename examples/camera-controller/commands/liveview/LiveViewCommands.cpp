@@ -38,7 +38,8 @@ CHIP_ERROR LiveViewStartCommand::RunCommand()
     uint8_t streamUsage = mStreamUsage.HasValue() ? mStreamUsage.Value() : 3;
 
     return camera::DeviceManager::Instance().AllocateVideoStream(mPeerNodeId, streamUsage, camera::WebRTCOfferType::kProvideOffer,
-                                                                 mMinResWidth, mMinResHeight, mMinFrameRate, mMinBitRate);
+                                                                 mMinResWidth, mMinResHeight, mMinFrameRate, mMinBitRate,
+                                                                 mAudioStreamId);
 }
 
 CHIP_ERROR LiveViewStopCommand::RunCommand()

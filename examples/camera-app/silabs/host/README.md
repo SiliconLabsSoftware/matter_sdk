@@ -226,6 +226,10 @@ image, or `RESOURCE_EXHAUSTED`.
 
 ## Example: live view
 
+[../controller](../controller/README.md) contains a demo UI that commissions
+the SoC and shows the live view (with audio), snapshots and controls through
+`chip-camera-controller`. The same can be done by hand:
+
 The `camera-controller` example of the Matter SDK
 (`examples/camera-controller`) acts as WebRTC requestor and displays the
 stream. After commissioning the SoC:

@@ -114,6 +114,9 @@ static_library("camera-controller-utils") {
     "${chip_root}/src/platform",
     "${chip_root}/third_party/inipp",
     "${chip_root}/third_party/jsoncpp",
+
+    # Its sources include the libdatachannel headers: they need its compiler flags.
+    "${chip_root}/third_party/libdatachannel:libdatachannel",
   ]
 
   public_configs = [ ":config" ]

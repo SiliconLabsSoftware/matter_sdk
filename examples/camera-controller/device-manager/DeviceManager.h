@@ -57,6 +57,7 @@ public:
      * @param minResHeight Optional minimum height for the video stream. If not specified, uses default value.
      * @param minFrameRate Optional minimum frame rate for the video stream. If not specified, uses default value.
      * @param minBitRate   Optional minimum bit rate for the video stream. If not specified, uses default value.
+     * @param audioStreamId Optional allocated audio stream to add to the WebRTC session.
      * @return CHIP_ERROR  CHIP_NO_ERROR on success, or an appropriate error code on failure.
      */
     CHIP_ERROR AllocateVideoStream(chip::NodeId nodeId, uint8_t streamUsage,
@@ -64,7 +65,8 @@ public:
                                    chip::Optional<uint16_t> minResWidth  = chip::NullOptional,
                                    chip::Optional<uint16_t> minResHeight = chip::NullOptional,
                                    chip::Optional<uint16_t> minFrameRate = chip::NullOptional,
-                                   chip::Optional<uint32_t> minBitRate   = chip::NullOptional);
+                                   chip::Optional<uint32_t> minBitRate   = chip::NullOptional,
+                                   chip::Optional<uint16_t> audioStreamId = chip::NullOptional);
 
     /**
      * @brief Sends a VideoStreamDeallocate command to the device.
@@ -95,6 +97,7 @@ private:
     chip::NodeId mNodeId                                 = chip::kUndefinedNodeId;
     uint8_t mStreamUsage                                 = 0;
     WebRTCOfferType mOfferType                           = WebRTCOfferType::kProvideOffer;
+    chip::Optional<uint16_t> mAudioStreamId;
     std::map<uint16_t, pid_t> mVideoStreamProcesses; // Stream ID -> Process ID mapping
     uint16_t mPendingVideoStreamId = 0;              // Track the stream ID we're setting up
 

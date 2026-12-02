@@ -37,6 +37,8 @@ void WebRTCProviderClient::Init(const ScopedNodeId & peerId, EndpointId endpoint
     mPeerId          = peerId;
     mEndpointId      = endpointId;
     mRequestorServer = requestorServer;
+    // TCP first, see OnDeviceConnectionFailure().
+    mPayloadCapability = TransportPayloadCapability::kLargePayload;
 
     ChipLogProgress(Camera, "WebRTCProviderClient: Initialized with PeerId=0x" ChipLogFormatX64 ", endpoint=%u",
                     ChipLogValueX64(peerId.GetNodeId()), static_cast<unsigned>(endpointId));
@@ -77,9 +79,7 @@ CHIP_ERROR WebRTCProviderClient::SolicitOffer(StreamUsageEnum streamUsage, Endpo
 
     MoveToState(State::Connecting);
 
-    // WebRTC ProvideOffer requires a large payload session establishment
-    caseSessionMgr->FindOrEstablishSession(mPeerId, &mOnConnectedCallback, &mOnConnectionFailureCallback,
-                                           TransportPayloadCapability::kLargePayload);
+    EstablishSession(*caseSessionMgr);
 
     return CHIP_NO_ERROR;
 }
@@ -123,9 +123,7 @@ CHIP_ERROR WebRTCProviderClient::ProvideOffer(DataModel::Nullable<uint16_t> webR
 
     MoveToState(State::Connecting);
 
-    // WebRTC ProvideOffer requires a large payload session establishment
-    caseSessionMgr->FindOrEstablishSession(mPeerId, &mOnConnectedCallback, &mOnConnectionFailureCallback,
-                                           TransportPayloadCapability::kLargePayload);
+    EstablishSession(*caseSessionMgr);
 
     return CHIP_NO_ERROR;
 }
@@ -155,9 +153,7 @@ CHIP_ERROR WebRTCProviderClient::ProvideAnswer(uint16_t webRTCSessionId, const s
 
     MoveToState(State::Connecting);
 
-    // WebRTC ProvideOffer requires a large payload session establishment
-    caseSessionMgr->FindOrEstablishSession(mPeerId, &mOnConnectedCallback, &mOnConnectionFailureCallback,
-                                           TransportPayloadCapability::kLargePayload);
+    EstablishSession(*caseSessionMgr);
 
     return CHIP_NO_ERROR;
 }
@@ -219,9 +215,7 @@ CHIP_ERROR WebRTCProviderClient::ProvideICECandidates(uint16_t webRTCSessionId, 
 
     MoveToState(State::Connecting);
 
-    // WebRTC ProvideOffer requires a large payload session establishment
-    caseSessionMgr->FindOrEstablishSession(mPeerId, &mOnConnectedCallback, &mOnConnectionFailureCallback,
-                                           TransportPayloadCapability::kLargePayload);
+    EstablishSession(*caseSessionMgr);
 
     return CHIP_NO_ERROR;
 }
@@ -392,7 +386,31 @@ void WebRTCProviderClient::OnDeviceConnectionFailure(void * context, const Scope
     LogErrorOnFailure(err);
     WebRTCProviderClient * self = reinterpret_cast<WebRTCProviderClient *>(context);
     VerifyOrReturn(self != nullptr, ChipLogError(Camera, "OnDeviceConnectionFailure: context is null"));
+
+    // The SDP and ICE payloads may exceed an MRP message, so TCP is preferred. Peers without a TCP
+    // server (e.g. Thread devices) get an MRP session: the payloads must then fit one IPv6 packet.
+    if (self->mPayloadCapability == TransportPayloadCapability::kLargePayload)
+    {
+        ChipLogProgress(Camera, "No TCP session with node " ChipLogFormatX64 ", retrying over MRP",
+                        ChipLogValueX64(peerId.GetNodeId()));
+        self->mPayloadCapability = TransportPayloadCapability::kMRPPayload;
+        TEMPORARY_RETURN_IGNORED DeviceLayer::SystemLayer().ScheduleLambda([self] {
+            CASESessionManager * caseSessionMgr = InteractionModelEngine::GetInstance()->GetCASESessionManager();
+            if (caseSessionMgr == nullptr)
+            {
+                self->OnDone(nullptr);
+                return;
+            }
+            self->EstablishSession(*caseSessionMgr);
+        });
+        return;
+    }
     self->OnDone(nullptr);
+}
+
+void WebRTCProviderClient::EstablishSession(CASESessionManager & caseSessionMgr)
+{
+    caseSessionMgr.FindOrEstablishSession(mPeerId, &mOnConnectedCallback, &mOnConnectionFailureCallback, mPayloadCapability);
 }
 
 void WebRTCProviderClient::OnSessionEstablishTimeout(chip::System::Layer * systemLayer, void * appState)

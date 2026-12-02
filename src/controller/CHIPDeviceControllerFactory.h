@@ -171,6 +171,11 @@ struct FactoryInitParams
      * The default value of `0` will pick any available port. */
     uint16_t listenPort = 0;
 
+    // Accepts incoming TCP connections (in addition to initiating them) and advertises TCP server
+    // support, so that peers can establish large payload sessions with the controller. Requires a
+    // non-zero listenPort: UDP and TCP must listen on the advertised port.
+    bool enableTcpServer = false;
+
     // MUST NOT be null during initialization: every application must define the
     // data model it wants to use. Backwards-compatibility can use `CodegenDataModelProviderInstance`
     // for ember/zap-generated models.
@@ -322,6 +327,7 @@ private:
     app::DataModel::Provider * mDataModelProvider                       = nullptr;
     bool mEnableServerInteractions                                      = false;
     bool mPreventDnssdPortOverwrite                                     = false;
+    bool mEnableTcpServer                                               = false;
 };
 
 } // namespace Controller

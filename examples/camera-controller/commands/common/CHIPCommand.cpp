@@ -47,6 +47,10 @@ constexpr chip::FabricId kIdentityBetaFabricId  = 2;
 constexpr chip::FabricId kIdentityGammaFabricId = 3;
 constexpr chip::FabricId kIdentityOtherFabricId = 4;
 constexpr char kPAATrustStorePathVariable[]     = "CAMERACONTROLLER_PAA_TRUST_STORE_PATH";
+
+// Operational port of the controller when it is a TCP server and no port is configured: next to the
+// default Matter port (5540) used by devices.
+constexpr uint16_t kDefaultTcpServerListenPort = 5541;
 constexpr char kCDTrustStorePathVariable[]      = "CAMERACONTROLLER_CD_TRUST_STORE_PATH";
 
 const chip::Credentials::AttestationTrustStore * CHIPCommand::sTrustStore = nullptr;
@@ -131,7 +135,23 @@ CHIP_ERROR CHIPCommand::MaybeSetUpStack()
         // Make sure different commissioners run on different ports.
         port = static_cast<uint16_t>(port + CurrentCommissionerId());
     }
-    factoryInitParams.listenPort = port;
+
+    // As a TCP server, the controller needs a fixed port: the same one is advertised for UDP and TCP.
+    const bool enableTcpServer = mEnableTcpServer.ValueOr(false);
+    if (mListenPort.HasValue())
+    {
+        port = mListenPort.Value();
+    }
+    else if (enableTcpServer && port == 0)
+    {
+        port = static_cast<uint16_t>(kDefaultTcpServerListenPort + CurrentCommissionerId());
+    }
+    factoryInitParams.listenPort      = port;
+    factoryInitParams.enableTcpServer = enableTcpServer;
+    if (enableTcpServer)
+    {
+        ChipLogProgress(NotSpecified, "TCP server enabled on port %u", static_cast<unsigned>(port));
+    }
     ReturnLogErrorOnFailure(DeviceControllerFactory::GetInstance().Init(factoryInitParams));
 
     auto systemState = chip::Controller::DeviceControllerFactory::GetInstance().GetSystemState();
