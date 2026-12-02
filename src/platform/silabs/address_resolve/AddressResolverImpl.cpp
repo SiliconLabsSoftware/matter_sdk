@@ -210,34 +210,21 @@ void Resolver::OnDeliverHeldLookups(System::Layer * layer, void * context)
     auto * self = static_cast<Resolver *>(context);
 
 #if SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
-    // Only linked peers are delivered: a link may have dropped since this delivery was scheduled.
-    // Callbacks may change the links, so the state is re-read and the peer copied on each iteration.
-    for (auto & link : self->mLinks)
-    {
-        if (link.state == TDState::kLinked)
-        {
-            const PeerId peerId = link.peerId;
-            self->CompleteHeldLookups(CHIP_NO_ERROR, &peerId);
-        }
-    }
-#else
-    self->CompleteHeldLookups(CHIP_NO_ERROR);
+    // The link may have dropped since this delivery was scheduled.
+    VerifyOrReturn(self->mLinkState == TDState::kLinked);
 #endif // SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
+    self->CompleteHeldLookups(CHIP_NO_ERROR);
 }
 
-void Resolver::CompleteHeldLookups(CHIP_ERROR error, const PeerId * peerFilter)
+void Resolver::CompleteHeldLookups(CHIP_ERROR error)
 {
     // Lookups added by the callbacks stay held for the next delivery or link attempt.
     IntrusiveList<NodeLookupHandle> completing;
-    for (auto it = mHeldLookups.begin(); it != mHeldLookups.end();)
+    while (!mHeldLookups.Empty())
     {
-        NodeLookupHandle & handle = *it;
-        ++it;
-        if (peerFilter == nullptr || handle.GetRequest().GetPeerId() == *peerFilter)
-        {
-            mHeldLookups.Remove(&handle);
-            completing.PushBack(&handle);
-        }
+        NodeLookupHandle & handle = *mHeldLookups.begin();
+        mHeldLookups.Remove(&handle);
+        completing.PushBack(&handle);
     }
 
     while (!completing.Empty())
@@ -294,11 +281,10 @@ CHIP_ERROR Resolver::LookupNode(const NodeLookupRequest & request, Impl::NodeLoo
 
         bool waitForLink = false;
 #if SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
-        ThreadDirectLink * link = AcquireLink(peerId, peer.extAddress);
-        VerifyOrReturnError(link != nullptr, CHIP_ERROR_NO_MEMORY,
-                            ChipLogError(Discovery, "TD: no free link slot for " ChipLogFormatPeerId, ChipLogValuePeerId(peerId)));
-        ReturnErrorOnFailure(RequestLink(*link));
-        waitForLink = (link->state != TDState::kLinked);
+        // A single peer is provisioned, so it owns the single link.
+        mLinkPeerId = peerId;
+        ReturnErrorOnFailure(RequestLink(peer.extAddress));
+        waitForLink = (mLinkState != TDState::kLinked);
         if (waitForLink)
         {
             ChipLogProgress(Discovery, "TD: holding resolve for " ChipLogFormatPeerId " at %s until link is up",
@@ -398,11 +384,9 @@ void Resolver::Shutdown()
     CompleteHeldLookups(CHIP_ERROR_SHUT_DOWN);
 #if SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
     mSystemLayer->CancelTimer(OnLinkTimeout, this);
-    
-    for (auto & link : mLinks)
-    {
-        link = ThreadDirectLink{};
-    }
+    mLinkPeerId = PeerId();
+    mLinkState  = TDState::kIdle;
+    mLinkError  = CHIP_ERROR_NOT_CONNECTED;
 #endif // SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
 
     while (mActiveLookups.begin() != mActiveLookups.end())
@@ -602,260 +586,150 @@ void Resolver::ReArmTimer()
 #if SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
 namespace Impl {
 
-Resolver::ThreadDirectLink * Resolver::FindLink(const otExtAddress & extAddress)
+bool Resolver::IsLinkPeer(const otExtAddress & extAddress) const
 {
-    for (auto & link : mLinks)
-    {
-        if (memcmp(link.extAddress.m8, extAddress.m8, sizeof(extAddress.m8)) == 0)
-        {
-            return &link;
-        }
-    }
-    return nullptr;
+    DeviceLayer::Internal::ThreadDirectPeer peer;
+    VerifyOrReturnValue(DeviceLayer::Internal::PreCommissioning::GetInstance().FindPeer(mLinkPeerId, peer) == CHIP_NO_ERROR, false);
+    return memcmp(peer.extAddress.m8, extAddress.m8, sizeof(extAddress.m8)) == 0;
 }
 
-Resolver::ThreadDirectLink * Resolver::AcquireLink(const PeerId & peerId, const otExtAddress & extAddress)
+CHIP_ERROR Resolver::RequestLink(const otExtAddress & extAddress)
 {
-    ThreadDirectLink * idle = nullptr;
-    for (auto & link : mLinks)
-    {
-        if (link.peerId == peerId)
-        {
-            return &link;
-        }
-        if (idle == nullptr && link.state == TDState::kIdle && !HasHeldLookups(link.peerId))
-        {
-            idle = &link;
-        }
-    }
-    // Lookups of an idle link are waiting for OnFailIdleLinkLookups, so only an empty slot is reassigned.
-    VerifyOrReturnValue(idle != nullptr, nullptr);
-    idle->peerId     = peerId;
-    idle->extAddress = extAddress;
-    return idle;
-}
-
-CHIP_ERROR Resolver::RequestLink(ThreadDirectLink & link)
-{
-    switch (link.state)
+    switch (mLinkState)
     {
     case TDState::kLinking:
-    case TDState::kWakePending:
         return CHIP_NO_ERROR;
 
     case TDState::kLinked:
         // An unknown OpenThread state keeps the link; a lost link shows up as a failed send.
-        VerifyOrReturnError(DeviceLayer::ThreadStackMgrImpl().VerifyThreadDirectConnected(link.extAddress) ==
-                                CHIP_ERROR_NOT_CONNECTED,
+        VerifyOrReturnError(DeviceLayer::ThreadStackMgrImpl().VerifyThreadDirectConnected(extAddress) == CHIP_ERROR_NOT_CONNECTED,
                             CHIP_NO_ERROR);
         ChipLogError(Discovery, "TD: link to " ChipLogFormatPeerId " lost without an unlinked event",
-                     ChipLogValuePeerId(link.peerId));
-        link.state = TDState::kIdle;
+                     ChipLogValuePeerId(mLinkPeerId));
+        mLinkState = TDState::kIdle;
         break;
 
     case TDState::kIdle:
-        if (DeviceLayer::ThreadStackMgrImpl().VerifyThreadDirectConnected(link.extAddress) == CHIP_NO_ERROR)
+        if (DeviceLayer::ThreadStackMgrImpl().VerifyThreadDirectConnected(extAddress) == CHIP_NO_ERROR)
         {
             ChipLogError(Discovery, "TD: link to " ChipLogFormatPeerId " up without a linked event",
-                         ChipLogValuePeerId(link.peerId));
-            SetLinked(link);
+                         ChipLogValuePeerId(mLinkPeerId));
+            SetLinked();
             return CHIP_NO_ERROR;
         }
         break;
     }
 
-    if (IsLinkAttemptInProgress())
+    CHIP_ERROR err = DeviceLayer::ThreadStackMgrImpl().ThreadDirectSendWakeup(extAddress);
+    if (err == CHIP_NO_ERROR)
     {
-        link.state = TDState::kWakePending;
-        return CHIP_NO_ERROR;
+        // Without the timer a lost outcome would leave the lookups held; a late linked event is still handled.
+        err = mSystemLayer->StartTimer(System::Clock::Milliseconds32(CHIP_DEVICE_CONFIG_THREAD_DIRECT_LINK_TIMEOUT_MS),
+                                       OnLinkTimeout, this);
     }
-
-    CHIP_ERROR err = StartWake(link);
     if (err != CHIP_NO_ERROR)
     {
         // Lookups still held from before a lost link cannot be delivered either.
-        SetLinkFailed(link, err);
+        SetLinkFailed(err);
+        return err;
     }
-    return err;
-}
 
-bool Resolver::IsLinkAttemptInProgress() const
-{
-    for (const auto & link : mLinks)
-    {
-        if (link.state == TDState::kLinking)
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
-CHIP_ERROR Resolver::StartWake(ThreadDirectLink & link)
-{
-    ReturnErrorOnFailure(DeviceLayer::ThreadStackMgrImpl().ThreadDirectSendWakeup(link.extAddress));
-    // Without the timer a lost outcome would block every other peer's wake; a late linked event is still handled.
-    ReturnErrorOnFailure(mSystemLayer->StartTimer(System::Clock::Milliseconds32(CHIP_DEVICE_CONFIG_THREAD_DIRECT_LINK_TIMEOUT_MS),
-                                                  OnLinkTimeout, this));
-    link.state = TDState::kLinking;
-    ChipLogProgress(Discovery, "TD: waking " ChipLogFormatPeerId, ChipLogValuePeerId(link.peerId));
+    mLinkState = TDState::kLinking;
+    ChipLogProgress(Discovery, "TD: waking " ChipLogFormatPeerId, ChipLogValuePeerId(mLinkPeerId));
     return CHIP_NO_ERROR;
 }
 
-void Resolver::StartNextPendingWake()
+void Resolver::SetLinked()
 {
-    for (auto & link : mLinks)
-    {
-        // Re-checked each pass: failure callbacks may have started a wake of their own.
-        VerifyOrReturn(!IsLinkAttemptInProgress());
-        if (link.state != TDState::kWakePending)
-        {
-            continue;
-        }
-        CHIP_ERROR err = StartWake(link);
-        if (err != CHIP_NO_ERROR)
-        {
-            SetLinkFailed(link, err);
-        }
-    }
-}
-
-void Resolver::SetLinked(ThreadDirectLink & link)
-{
-    link.state = TDState::kLinked;
-    ChipLogProgress(Discovery, "TD: linked to " ChipLogFormatPeerId, ChipLogValuePeerId(link.peerId));
-    // Copy: the observer may cause the slot to be reused.
-    const PeerId peerId = link.peerId;
-    if (mLinkObserver != nullptr)
-    {
-        mLinkObserver->OnThreadDirectLinkUp(peerId);
-    }
+    mLinkState = TDState::kLinked;
+    ChipLogProgress(Discovery, "TD: linked to " ChipLogFormatPeerId, ChipLogValuePeerId(mLinkPeerId));
 
     CHIP_ERROR err = mSystemLayer->ScheduleWork(OnDeliverHeldLookups, this);
     if (err != CHIP_NO_ERROR)
     {
         ChipLogError(Discovery, "Failed to schedule held lookups: %" CHIP_ERROR_FORMAT, err.Format());
-        CompleteHeldLookups(err, &peerId);
+        CompleteHeldLookups(err);
     }
 }
 
-void Resolver::SetLinkFailed(ThreadDirectLink & link, CHIP_ERROR error)
+void Resolver::SetLinkFailed(CHIP_ERROR error)
 {
-    link.state = TDState::kIdle;
-    link.error = error;
-    ChipLogError(Discovery, "TD: link to " ChipLogFormatPeerId " failed: %" CHIP_ERROR_FORMAT, ChipLogValuePeerId(link.peerId),
+    mLinkState = TDState::kIdle;
+    mLinkError = error;
+    ChipLogError(Discovery, "TD: link to " ChipLogFormatPeerId " failed: %" CHIP_ERROR_FORMAT, ChipLogValuePeerId(mLinkPeerId),
                  error.Format());
 
     // Failed from a scheduled callback, as this may run inside LookupNode.
-    CHIP_ERROR err = mSystemLayer->ScheduleWork(OnFailIdleLinkLookups, this);
+    CHIP_ERROR err = mSystemLayer->ScheduleWork(OnFailHeldLookups, this);
     if (err != CHIP_NO_ERROR)
     {
         ChipLogError(Discovery, "Failed to schedule failing held lookups: %" CHIP_ERROR_FORMAT, err.Format());
-        const PeerId peerId = link.peerId;
-        CompleteHeldLookups(error, &peerId);
+        CompleteHeldLookups(error);
     }
 }
 
-void Resolver::OnFailIdleLinkLookups(System::Layer *, void * context)
+void Resolver::OnFailHeldLookups(System::Layer *, void * context)
 {
     auto * self = static_cast<Resolver *>(context);
-    VerifyOrReturn(self->mSystemLayer != nullptr);
-    // A link that left kIdle since then (new attempt) keeps its lookups held for that attempt.
-    for (auto & link : self->mLinks)
-    {
-        if (link.state == TDState::kIdle)
-        {
-            const PeerId peerId = link.peerId;
-            self->CompleteHeldLookups(link.error, &peerId);
-        }
-    }
-}
-
-bool Resolver::HasHeldLookups(const PeerId & peerId)
-{
-    for (auto & handle : mHeldLookups)
-    {
-        if (handle.GetRequest().GetPeerId() == peerId)
-        {
-            return true;
-        }
-    }
-    return false;
+    // A new link attempt started since then keeps the lookups held for that attempt.
+    VerifyOrReturn(self->mSystemLayer != nullptr && self->mLinkState == TDState::kIdle);
+    self->CompleteHeldLookups(self->mLinkError);
 }
 
 void Resolver::OnLinkTimeout(System::Layer *, void * context)
 {
     auto * self = static_cast<Resolver *>(context);
-    VerifyOrReturn(self->mSystemLayer != nullptr);
-    for (auto & link : self->mLinks)
-    {
-        if (link.state == TDState::kLinking)
-        {
-            // OpenThread is not aborted: if it is still busy, the next wake fails and its lookups are failed.
-            self->SetLinkFailed(link, CHIP_ERROR_TIMEOUT);
-            break;
-        }
-    }
-    self->StartNextPendingWake();
+    VerifyOrReturn(self->mSystemLayer != nullptr && self->mLinkState == TDState::kLinking);
+    // OpenThread is not aborted: if it is still busy, the next wake fails and its lookups are failed.
+    self->SetLinkFailed(CHIP_ERROR_TIMEOUT);
 }
 
 void Resolver::OnThreadDirectLinked(const otExtAddress & extAddress)
 {
     // OpenThread keeps reporting events after Shutdown().
     VerifyOrReturn(mSystemLayer != nullptr);
+    VerifyOrReturn(mLinkState != TDState::kLinked && IsLinkPeer(extAddress));
 
-    // Only the resolver starts link attempts, so the peer already has a slot.
-    ThreadDirectLink * link = FindLink(extAddress);
-    VerifyOrReturn(link != nullptr && link->state != TDState::kLinked);
-
-    if (link->state == TDState::kLinking)
+    if (mLinkState == TDState::kLinking)
     {
         mSystemLayer->CancelTimer(OnLinkTimeout, this);
     }
-    SetLinked(*link);
-    StartNextPendingWake();
+    SetLinked();
 }
 
 void Resolver::OnThreadDirectUnlinked(const otExtAddress & extAddress)
 {
     VerifyOrReturn(mSystemLayer != nullptr);
+    VerifyOrReturn(IsLinkPeer(extAddress));
 
-    ThreadDirectLink * link = FindLink(extAddress);
-    VerifyOrReturn(link != nullptr);
-
-    // A link attempt, pending or in progress, ends with a linked or link failed event; this one belongs to the
-    // previous link. The link down policy would release the session setups waiting for the attempt, so it is not
-    // applied: stale sessions are marked defunct on link up.
-    if (link->state == TDState::kLinking || link->state == TDState::kWakePending)
+    // A link attempt ends with a linked or link failed event; this one belongs to the previous link. The link down
+    // policy would release the session setup waiting for the attempt, so it is not applied.
+    if (mLinkState == TDState::kLinking)
     {
-        ChipLogProgress(Discovery, "TD unlinked while a link attempt is pending or in progress, ignoring");
+        ChipLogProgress(Discovery, "TD unlinked while a link attempt is in progress, ignoring");
         return;
     }
 
-    ChipLogProgress(Discovery, "TD: unlinked from " ChipLogFormatPeerId, ChipLogValuePeerId(link->peerId));
-    const PeerId peerId = link->peerId;
-    if (link->state == TDState::kLinked)
+    ChipLogProgress(Discovery, "TD: unlinked from " ChipLogFormatPeerId, ChipLogValuePeerId(mLinkPeerId));
+    if (mLinkState == TDState::kLinked)
     {
-        SetLinkFailed(*link, CHIP_ERROR_NOT_CONNECTED);
+        SetLinkFailed(CHIP_ERROR_NOT_CONNECTED);
     }
     if (mLinkObserver != nullptr)
     {
-        mLinkObserver->OnThreadDirectLinkDown(peerId);
+        mLinkObserver->OnThreadDirectLinkDown(mLinkPeerId);
     }
 }
 
 void Resolver::OnThreadDirectLinkFailed(const otExtAddress & extAddress)
 {
     VerifyOrReturn(mSystemLayer != nullptr);
-
-    ThreadDirectLink * link = FindLink(extAddress);
     // Without peer information OpenThread failures are attributed to the last wake target, which may be unrelated.
-    VerifyOrReturn(link != nullptr && link->state == TDState::kLinking,
+    VerifyOrReturn(mLinkState == TDState::kLinking && IsLinkPeer(extAddress),
                    ChipLogProgress(Discovery, "TD link failed outside a link attempt, ignoring"));
 
     mSystemLayer->CancelTimer(OnLinkTimeout, this);
-    SetLinkFailed(*link, CHIP_ERROR_TIMEOUT);
-    StartNextPendingWake();
+    SetLinkFailed(CHIP_ERROR_TIMEOUT);
 }
 
 } // namespace Impl
