@@ -23,7 +23,6 @@
 #include <system/SystemClock.h>
 #include <platform/silabs/address_resolve/PreCommissioning.h>
 
-#include <utility>
 #if SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
 #include <cstring>
 #include <platform/CHIPDeviceLayer.h>
@@ -333,7 +332,8 @@ CHIP_ERROR Resolver::LookupNode(const NodeLookupRequest & request, Impl::NodeLoo
 
 CHIP_ERROR Resolver::TryNextResult(Impl::NodeLookupHandle & handle)
 {
-    VerifyOrReturnError(!mActiveLookups.Contains(&handle), CHIP_ERROR_INCORRECT_STATE);
+    // Active lookups, held ones included, report their result themselves.
+    VerifyOrReturnError(!handle.IsActive(), CHIP_ERROR_INCORRECT_STATE);
     VerifyOrReturnError(handle.HasLookupResult(), CHIP_ERROR_NOT_FOUND);
 
     auto listener = handle.GetListener();
@@ -823,16 +823,17 @@ void Resolver::OnThreadDirectUnlinked(const otExtAddress & extAddress)
     ThreadDirectLink * link = FindLink(extAddress);
     VerifyOrReturn(link != nullptr);
 
-    // A link attempt ends with a linked or link failed event; this one belongs to the previous link.
-    if (link->state == TDState::kLinking)
+    // A link attempt, pending or in progress, ends with a linked or link failed event; this one belongs to the
+    // previous link. The link down policy would release the session setups waiting for the attempt, so it is not
+    // applied: stale sessions are marked defunct on link up.
+    if (link->state == TDState::kLinking || link->state == TDState::kWakePending)
     {
-        ChipLogProgress(Discovery, "TD unlinked while a link attempt is in progress, ignoring");
+        ChipLogProgress(Discovery, "TD unlinked while a link attempt is pending or in progress, ignoring");
         return;
     }
 
     ChipLogProgress(Discovery, "TD: unlinked from " ChipLogFormatPeerId, ChipLogValuePeerId(link->peerId));
     const PeerId peerId = link->peerId;
-    // Lookups of a pending wake keep waiting for it.
     if (link->state == TDState::kLinked)
     {
         SetLinkFailed(*link, CHIP_ERROR_NOT_CONNECTED);

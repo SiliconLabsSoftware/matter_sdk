@@ -229,8 +229,9 @@ private:
     {
         PeerId peerId{};
         otExtAddress extAddress{};
-        TDState state    = TDState::kIdle;
-        CHIP_ERROR error = CHIP_NO_ERROR;
+        TDState state = TDState::kIdle;
+        // Reported to the lookups still held when the link is idle; never CHIP_NO_ERROR, which would deliver them.
+        CHIP_ERROR error = CHIP_ERROR_NOT_CONNECTED;
     };
 
     static void OnLinkTimeout(System::Layer * layer, void * context);
