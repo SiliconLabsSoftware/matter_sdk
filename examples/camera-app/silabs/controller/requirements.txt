@@ -1,0 +1,6 @@
+PyQt5>=5.15
+qasync>=0.23
+websockets>=10.0
+av>=10.0
+numpy>=1.21
+sounddevice>=0.4
