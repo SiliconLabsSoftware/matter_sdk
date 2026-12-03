@@ -43,27 +43,30 @@ using chip::CharSpan;
 using chip::DeviceLayer::ConnectivityMgr;
 using chip::DeviceLayer::Silabs::MqttBroker;
 using chip::DeviceLayer::Silabs::MqttClientConfig;
+using chip::DeviceLayer::Silabs::Provision::CustomStorage;
+using chip::DeviceLayer::Silabs::Provision::kMaxBinarySize;
+using chip::DeviceLayer::Silabs::Provision::kMaxClientIdSize;
+using chip::DeviceLayer::Silabs::Provision::kMaxMqttPasswordSize;
+using chip::DeviceLayer::Silabs::Provision::kMaxMqttUsernameSize;
+using chip::DeviceLayer::Silabs::Provision::kMaxServerAddressSize;
+using chip::DeviceLayer::Silabs::Provision::kMqttClientCert;
+using chip::DeviceLayer::Silabs::Provision::kMqttClientId;
+using chip::DeviceLayer::Silabs::Provision::kMqttClientKey;
+using chip::DeviceLayer::Silabs::Provision::kMqttPassword;
+using chip::DeviceLayer::Silabs::Provision::kMqttRootCa;
+using chip::DeviceLayer::Silabs::Provision::kMqttServerAddress;
+using chip::DeviceLayer::Silabs::Provision::kMqttServerPort;
+using chip::DeviceLayer::Silabs::Provision::kMqttTlsEnabled;
+using chip::DeviceLayer::Silabs::Provision::kMqttUsername;
 
 static_assert(UINT32_MAX / SL_MATTER_MQTT_RECONNECT_INTERVAL_MS >= (1u << SL_MATTER_MQTT_RECONNECT_MAX_BACKOFF),
               "MQTT reconnect backoff multiply will overflow uint32_t");
 
-constexpr char kMqttBrokerEndpoint[] = SL_MATTER_MQTT_BROKER_ENDPOINT;
-constexpr char kMqttTlsHostname[]    = SL_MATTER_MQTT_TLS_HOSTNAME;
-constexpr uint16_t kMqttBrokerPort   = SL_MATTER_MQTT_BROKER_PORT;
-constexpr uint16_t kMqttClientPort   = SL_MATTER_MQTT_CLIENT_PORT;
-constexpr char kMqttClientId[]       = SL_MATTER_MQTT_CLIENT_ID;
-constexpr char kMqttUsername[]       = SL_MATTER_MQTT_CLIENT_USERNAME;
-constexpr char kMqttPassword[]       = SL_MATTER_MQTT_CLIENT_PASSWORD;
-
-constexpr char kMqttTlsCaCertificate[]     = SL_MATTER_MQTT_TLS_CA_CERTIFICATE;
-constexpr char kMqttTlsClientCertificate[] = SL_MATTER_MQTT_TLS_CLIENT_CERTIFICATE;
-constexpr char kMqttTlsClientKey[]         = SL_MATTER_MQTT_TLS_CLIENT_KEY;
-
 // Empty string -> 0 (unused); otherwise include the trailing NUL for PEM parsers.
-size_t PemCredentialLen(const char * pem, size_t maxLen)
+size_t PemCredentialLen(const uint8_t * pem, size_t maxLen)
 {
-    const size_t len = strnlen(pem, maxLen);
-    return len == 0 ? 0 : len + 1;
+    const size_t len = strnlen(reinterpret_cast<const char *>(pem), (maxLen - 1)); // -1 to exclude the trailing NUL
+    return len == 0 ? 0 : len + 1;                                                 // +1 to include the trailing NUL
 }
 
 #if defined(SL_MATTER_ENABLE_MQTT_BRIDGE) && SL_MATTER_ENABLE_MQTT_BRIDGE
@@ -90,24 +93,9 @@ CHIP_ERROR MatterMqttClient::Init()
         ReturnErrorOnFailure(sMqttClient.Start());
     }
 
-    const MqttClientConfig config = {
-        .useTls               = SL_MATTER_MQTT_TLS_ENABLED,
-        .clientId             = kMqttClientId,
-        .username             = kMqttUsername,
-        .password             = kMqttPassword,
-        .keepAliveIntervalSec = 100,
-        .commandTimeoutMs     = 20000,
-        .mqttVersion          = 4,
-        .cleanSession         = true,
-        .willEnable           = false,
-        // Empty string means not provided; MqttClient skips zero-length credentials.
-        .tlsCaCert     = reinterpret_cast<const uint8_t *>(kMqttTlsCaCertificate),
-        .tlsCaCertLen  = PemCredentialLen(kMqttTlsCaCertificate, sizeof(kMqttTlsCaCertificate)),
-        .clientCert    = reinterpret_cast<const uint8_t *>(kMqttTlsClientCertificate),
-        .clientCertLen = PemCredentialLen(kMqttTlsClientCertificate, sizeof(kMqttTlsClientCertificate)),
-        .clientKey     = reinterpret_cast<const uint8_t *>(kMqttTlsClientKey),
-        .clientKeyLen  = PemCredentialLen(kMqttTlsClientKey, sizeof(kMqttTlsClientKey)),
-    };
+    MqttClientConfig config = MqttClientConfig();
+    CustomStorage customStorage;
+    ReturnErrorOnFailure(LoadClientConfig(customStorage, config), CHIP_ERROR_INTERNAL);
 
     ChipLogProgress(DeviceLayer, "MatterMqttClient: initializing client");
     return sMqttClient.Init(config, OnInitDone);
@@ -115,15 +103,12 @@ CHIP_ERROR MatterMqttClient::Init()
 
 CHIP_ERROR MatterMqttClient::Connect()
 {
-    const MqttBroker broker = {
-        .brokerEndpoint = kMqttBrokerEndpoint,
-        .tlsHostname    = kMqttTlsHostname,
-        .brokerPort     = kMqttBrokerPort,
-        .clientPort     = kMqttClientPort,
-    };
+    MqttBroker broker = MqttBroker();
+    CustomStorage customStorage;
+    ReturnErrorOnFailure(LoadBrokerConfig(customStorage, broker), CHIP_ERROR_INTERNAL);
 
-    ChipLogProgress(DeviceLayer, "MatterMqttClient: connecting to %s:%u", kMqttBrokerEndpoint,
-                    static_cast<unsigned>(kMqttBrokerPort));
+    ChipLogProgress(DeviceLayer, "MatterMqttClient: connecting to %s:%u", broker.brokerEndpoint,
+                    static_cast<unsigned>(broker.brokerPort));
     return sMqttClient.Connect(broker, OnConnectDone);
 }
 
@@ -244,3 +229,142 @@ void MqttInboundDispatcher(CharSpan topic, ByteSpan payload, void * context)
 
 } // namespace
 #endif // SL_MATTER_ENABLE_MQTT_BRIDGE
+
+CHIP_ERROR MatterMqttClient::LoadClientConfig(CustomStorage & storage, chip::DeviceLayer::Silabs::MqttClientConfig & config)
+{
+    CHIP_ERROR err = CHIP_NO_ERROR;
+    size_t size    = 0;
+
+    // default values
+
+    // compile time values
+
+    // compile time default values with override by stored in custom storage
+    uint8_t tls_enabled = SL_MATTER_MQTT_TLS_ENABLED;
+    err                 = storage.Get(kMqttTlsEnabled, tls_enabled);
+#if defined(SL_MATTER_MQTT_TLS_ENABLED)
+    err == CHIP_ERROR_NOT_FOUND ? err = CHIP_NO_ERROR : err;
+#endif // SL_MATTER_MQTT_TLS_ENABLED
+    VerifyOrReturnError(err == CHIP_NO_ERROR, err);
+    config.useTls = (tls_enabled != 0);
+
+    err = storage.Get(kMqttClientId, reinterpret_cast<uint8_t *>(sClientId), kMaxClientIdSize, size);
+#if defined(SL_MATTER_MQTT_CLIENT_ID)
+    if (err == CHIP_ERROR_NOT_FOUND)
+    {
+        memcpy(sClientId, SL_MATTER_MQTT_CLIENT_ID, sizeof(SL_MATTER_MQTT_CLIENT_ID));
+        err = CHIP_NO_ERROR;
+    }
+#endif // SL_MATTER_MQTT_CLIENT_ID
+    VerifyOrReturnError(err == CHIP_NO_ERROR, err);
+    size            = strnlen(sClientId, kMaxClientIdSize);
+    config.clientId = sClientId;
+
+    err = storage.Get(kMqttUsername, reinterpret_cast<uint8_t *>(sUsername), kMaxMqttUsernameSize, size);
+#if defined(SL_MATTER_MQTT_CLIENT_USERNAME)
+    if (err == CHIP_ERROR_NOT_FOUND)
+    {
+        memcpy(sUsername, SL_MATTER_MQTT_CLIENT_USERNAME, sizeof(SL_MATTER_MQTT_CLIENT_USERNAME));
+        err = CHIP_NO_ERROR;
+    }
+#endif // SL_MATTER_MQTT_CLIENT_USERNAME
+    VerifyOrReturnError(err == CHIP_NO_ERROR, err);
+    size            = strnlen(sUsername, kMaxMqttUsernameSize);
+    config.username = sUsername;
+
+    err = storage.Get(kMqttPassword, reinterpret_cast<uint8_t *>(sPassword), kMaxMqttPasswordSize, size);
+#if defined(SL_MATTER_MQTT_CLIENT_PASSWORD)
+    if (err == CHIP_ERROR_NOT_FOUND)
+    {
+        memcpy(sPassword, SL_MATTER_MQTT_CLIENT_PASSWORD, sizeof(SL_MATTER_MQTT_CLIENT_PASSWORD));
+        err = CHIP_NO_ERROR;
+    }
+#endif // SL_MATTER_MQTT_CLIENT_PASSWORD
+    VerifyOrReturnError(err == CHIP_NO_ERROR, err);
+    size            = strnlen(sPassword, kMaxMqttPasswordSize);
+    config.password = sPassword;
+
+    // load root ca certificate
+    if (config.useTls)
+    {
+        err = storage.Get(kMqttRootCa, sCaCertificate, kMaxBinarySize, size);
+#if defined(SL_MATTER_MQTT_TLS_CA_CERTIFICATE)
+        if (err == CHIP_ERROR_NOT_FOUND)
+        {
+            memcpy(sCaCertificate, SL_MATTER_MQTT_TLS_CA_CERTIFICATE, sizeof(SL_MATTER_MQTT_TLS_CA_CERTIFICATE));
+            err = CHIP_NO_ERROR;
+        }
+#endif // SL_MATTER_MQTT_TLS_CA_CERTIFICATE
+        VerifyOrReturnError(err == CHIP_NO_ERROR, err);
+        size                = PemCredentialLen(sCaCertificate, size);
+        config.tlsCaCert    = sCaCertificate;
+        config.tlsCaCertLen = size;
+
+        // load client certificate
+        err = storage.Get(kMqttClientCert, sClientCertificate, kMaxBinarySize, size);
+#if defined(SL_MATTER_MQTT_TLS_CLIENT_CERTIFICATE)
+        if (err == CHIP_ERROR_NOT_FOUND)
+        {
+            memcpy(sClientCertificate, SL_MATTER_MQTT_TLS_CLIENT_CERTIFICATE, sizeof(SL_MATTER_MQTT_TLS_CLIENT_CERTIFICATE));
+            err = CHIP_NO_ERROR;
+        }
+#endif // SL_MATTER_MQTT_TLS_CLIENT_CERTIFICATE
+        VerifyOrReturnError(err == CHIP_NO_ERROR, err);
+        size                 = PemCredentialLen(sClientCertificate, size);
+        config.clientCert    = sClientCertificate;
+        config.clientCertLen = size;
+
+        // load client key
+        err = storage.Get(kMqttClientKey, sClientKey, kMaxBinarySize, size);
+#if defined(SL_MATTER_MQTT_TLS_CLIENT_KEY)
+        if (err == CHIP_ERROR_NOT_FOUND)
+        {
+            memcpy(sClientKey, SL_MATTER_MQTT_TLS_CLIENT_KEY, sizeof(SL_MATTER_MQTT_TLS_CLIENT_KEY));
+            err = CHIP_NO_ERROR;
+        }
+#endif // SL_MATTER_MQTT_TLS_CLIENT_KEY
+        VerifyOrReturnError(err == CHIP_NO_ERROR, err);
+        size                = PemCredentialLen(sClientKey, size);
+        config.clientKey    = sClientKey;
+        config.clientKeyLen = size;
+    }
+    return err;
+}
+
+CHIP_ERROR MatterMqttClient::LoadBrokerConfig(CustomStorage & storage, chip::DeviceLayer::Silabs::MqttBroker & broker)
+{
+    CHIP_ERROR err = CHIP_NO_ERROR;
+    size_t size    = 0;
+
+    // default values
+
+    // compile time values
+    broker.clientPort  = SL_MATTER_MQTT_CLIENT_PORT;
+    broker.tlsHostname = SL_MATTER_MQTT_TLS_HOSTNAME;
+
+    // compile time default values with override by stored in custom storage
+    err = storage.Get(kMqttServerAddress, reinterpret_cast<uint8_t *>(sBrokerEndpoint), kMaxServerAddressSize, size);
+#if defined(SL_MATTER_MQTT_BROKER_ENDPOINT)
+    if (err == CHIP_ERROR_NOT_FOUND)
+    {
+        memcpy(sBrokerEndpoint, SL_MATTER_MQTT_BROKER_ENDPOINT, size);
+        err = CHIP_NO_ERROR;
+    }
+#endif // SL_MATTER_MQTT_BROKER_ENDPOINT
+    VerifyOrReturnError(err == CHIP_NO_ERROR, err);
+    size                  = strnlen(sBrokerEndpoint, kMaxServerAddressSize);
+    broker.brokerEndpoint = sBrokerEndpoint;
+
+    err = storage.Get(kMqttServerPort, sBrokerPort);
+#if defined(SL_MATTER_MQTT_BROKER_PORT)
+    if (err == CHIP_ERROR_NOT_FOUND)
+    {
+        sBrokerPort = SL_MATTER_MQTT_BROKER_PORT;
+        err         = CHIP_NO_ERROR;
+    }
+#endif // SL_MATTER_MQTT_BROKER_PORT
+    VerifyOrReturnError(err == CHIP_NO_ERROR, err);
+    broker.brokerPort = sBrokerPort;
+
+    return err;
+}

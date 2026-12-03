@@ -597,7 +597,7 @@ CHIP_ERROR MqttClient::ProcessConnect()
     if (mConfig.useTls)
     {
         // if the TLS hostname is not set, use the broker endpoint
-        if (mBroker.tlsHostname == nullptr)
+        if (mBroker.tlsHostname == nullptr || mBroker.tlsHostname[0] == '\0')
         {
             mBroker.tlsHostname = mBroker.brokerEndpoint;
         }
