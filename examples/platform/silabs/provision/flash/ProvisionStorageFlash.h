@@ -17,6 +17,7 @@
 #pragma once
 
 #include <lib/core/CHIPError.h>
+#include <lib/support/Span.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -25,19 +26,34 @@ namespace DeviceLayer {
 namespace Silabs {
 namespace Provision {
 namespace Flash {
+
+/** True for custom (non-Matter) key IDs in [kCustomMinId, kCustomMaxId]. */
+bool IsCustomKey(uint16_t id);
+
 CHIP_ERROR Initialize(uint32_t flashAddress, uint32_t flashSize);
 CHIP_ERROR Commit();
 CHIP_ERROR GetFlashPageSize(uint32_t & size);
 CHIP_ERROR Set(uint16_t id, uint8_t value);
 CHIP_ERROR Set(uint16_t id, uint16_t value);
 CHIP_ERROR Set(uint16_t id, uint32_t value);
+CHIP_ERROR Set(uint16_t id, uint64_t value);
+CHIP_ERROR Set(uint16_t id, const uint8_t * value);
+CHIP_ERROR Set(uint16_t id, const uint16_t * value);
+CHIP_ERROR Set(uint16_t id, const uint32_t * value);
+CHIP_ERROR Set(uint16_t id, const uint64_t * value);
 CHIP_ERROR Set(uint16_t id, const uint8_t * value, size_t size);
 CHIP_ERROR Set(uint16_t id, const char * value, size_t size);
 CHIP_ERROR Get(uint16_t id, uint8_t & value);
 CHIP_ERROR Get(uint16_t id, uint16_t & value);
 CHIP_ERROR Get(uint16_t id, uint32_t & value);
+CHIP_ERROR Get(uint16_t id, uint64_t & value);
 CHIP_ERROR Get(uint16_t id, uint8_t * value, size_t maxSize, size_t & size);
 CHIP_ERROR Get(uint16_t id, char * value, size_t maxSize, size_t & size);
+/**
+ * Zero-copy read of a binary value. The returned span points into the active
+ * flash page and is valid only until the next Set() or Commit().
+ */
+CHIP_ERROR GetSpan(uint16_t id, ByteSpan & out);
 CHIP_ERROR SetCredentialsBaseAddress(uint32_t address);
 CHIP_ERROR GetCredentialsBaseAddress(uint32_t & address);
 } // namespace Flash

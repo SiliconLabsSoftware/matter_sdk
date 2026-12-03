@@ -17,6 +17,7 @@
 #include <provision/flash/ProvisionStorageFlash.h>
 
 #include <headers/ProvisionEncoder.h>
+#include <headers/ProvisionStorage.h>
 #include <lib/core/CHIPEncoding.h>
 #include <lib/support/CodeUtils.h>
 #include <lib/support/logging/CHIPLogging.h>
@@ -41,9 +42,11 @@ extern uint8_t linker_nvm_end[];
 #endif
 
 namespace {
-constexpr size_t kPageSize           = FLASH_PAGE_SIZE;
-constexpr size_t kMaxBinaryValue     = 1024;
-constexpr size_t kArgumentBufferSize = 2 * sizeof(uint16_t) + kMaxBinaryValue;
+constexpr size_t kPageSize = FLASH_PAGE_SIZE;
+// Header: 2 bytes of flags + up to 4 bytes of size (binary values only)
+constexpr size_t kMaxHeaderSize = sizeof(uint16_t) + sizeof(uint32_t);
+// Scalar values (u8, u16, u32, u64-as-binary) only need the header + 8 bytes of payload
+constexpr size_t kScalarBufferSize = kMaxHeaderSize + sizeof(uint64_t);
 } // namespace
 
 namespace chip {
@@ -51,6 +54,11 @@ namespace DeviceLayer {
 namespace Silabs {
 namespace Provision {
 namespace Flash {
+
+bool IsCustomKey(uint16_t id)
+{
+    return (id >= Parameters::ID::kCustomMinId) && (id <= Parameters::ID::kCustomMaxId);
+}
 
 #if SLI_SI91X_MCU_INTERFACE
 static uint8_t * sReadOnlyPage = reinterpret_cast<uint8_t *>(NWP_FLASH_ADDRESS);
@@ -108,7 +116,8 @@ CHIP_ERROR Set(uint16_t id, Encoding::Buffer & in)
     uint8_t * page = sActivePage;
     uint16_t total = 0;
     Encoding::Buffer reader(page, kPageSize, true);
-    uint8_t temp[kArgumentBufferSize] = { 0 };
+    // Find() only records metadata and points into the page, the argument storage is unused
+    uint8_t temp[1] = { 0 };
     Encoding::Version2::Argument found(temp, sizeof(temp));
 
     // Decode total
@@ -175,7 +184,7 @@ CHIP_ERROR Get(uint16_t id, Encoding::Version2::Argument & arg)
 
 CHIP_ERROR Set(uint16_t id, uint8_t value)
 {
-    uint8_t temp[kArgumentBufferSize] = { 0 };
+    uint8_t temp[kScalarBufferSize] = { 0 };
     Encoding::Version2::Argument arg(temp, sizeof(temp));
     ReturnErrorOnFailure(Encoding::Version2::Encode(id, &value, arg));
     return Set(id, arg);
@@ -183,7 +192,7 @@ CHIP_ERROR Set(uint16_t id, uint8_t value)
 
 CHIP_ERROR Get(uint16_t id, uint8_t & value)
 {
-    uint8_t temp[kArgumentBufferSize] = { 0 };
+    uint8_t temp[kScalarBufferSize] = { 0 };
     Encoding::Version2::Argument arg(temp, sizeof(temp));
     ReturnErrorOnFailure(Get(id, arg));
     VerifyOrReturnError(Encoding::Version2::Type_Int8u == arg.type, CHIP_ERROR_INVALID_ARGUMENT);
@@ -193,7 +202,7 @@ CHIP_ERROR Get(uint16_t id, uint8_t & value)
 
 CHIP_ERROR Set(uint16_t id, uint16_t value)
 {
-    uint8_t temp[kArgumentBufferSize] = { 0 };
+    uint8_t temp[kScalarBufferSize] = { 0 };
     Encoding::Version2::Argument arg(temp, sizeof(temp));
     ReturnErrorOnFailure(Encoding::Version2::Encode(id, &value, arg));
     return Set(id, arg);
@@ -201,7 +210,7 @@ CHIP_ERROR Set(uint16_t id, uint16_t value)
 
 CHIP_ERROR Get(uint16_t id, uint16_t & value)
 {
-    uint8_t temp[kArgumentBufferSize] = { 0 };
+    uint8_t temp[kScalarBufferSize] = { 0 };
     Encoding::Version2::Argument arg(temp, sizeof(temp));
     ReturnErrorOnFailure(Get(id, arg));
     VerifyOrReturnError(Encoding::Version2::Type_Int16u == arg.type, CHIP_ERROR_INVALID_ARGUMENT);
@@ -211,7 +220,7 @@ CHIP_ERROR Get(uint16_t id, uint16_t & value)
 
 CHIP_ERROR Set(uint16_t id, uint32_t value)
 {
-    uint8_t temp[kArgumentBufferSize] = { 0 };
+    uint8_t temp[kScalarBufferSize] = { 0 };
     Encoding::Version2::Argument arg(temp, sizeof(temp));
     ReturnErrorOnFailure(Encoding::Version2::Encode(id, &value, arg));
     return Set(id, arg);
@@ -219,7 +228,7 @@ CHIP_ERROR Set(uint16_t id, uint32_t value)
 
 CHIP_ERROR Get(uint16_t id, uint32_t & value)
 {
-    uint8_t temp[kArgumentBufferSize] = { 0 };
+    uint8_t temp[kScalarBufferSize] = { 0 };
     Encoding::Version2::Argument arg(temp, sizeof(temp));
     ReturnErrorOnFailure(Get(id, arg));
     VerifyOrReturnError(Encoding::Version2::Type_Int32u == arg.type, CHIP_ERROR_INVALID_ARGUMENT);
@@ -227,24 +236,84 @@ CHIP_ERROR Get(uint16_t id, uint32_t & value)
     return CHIP_NO_ERROR;
 }
 
+CHIP_ERROR Set(uint16_t id, const uint8_t * value)
+{
+    uint8_t temp[kScalarBufferSize] = { 0 };
+    Encoding::Version2::Argument arg(temp, sizeof(temp));
+    ReturnErrorOnFailure(Encoding::Version2::Encode(id, const_cast<uint8_t *>(value), arg));
+    return Set(id, arg);
+}
+
+CHIP_ERROR Set(uint16_t id, const uint16_t * value)
+{
+    uint8_t temp[kScalarBufferSize] = { 0 };
+    Encoding::Version2::Argument arg(temp, sizeof(temp));
+    ReturnErrorOnFailure(Encoding::Version2::Encode(id, const_cast<uint16_t *>(value), arg));
+    return Set(id, arg);
+}
+
+CHIP_ERROR Set(uint16_t id, const uint32_t * value)
+{
+    uint8_t temp[kScalarBufferSize] = { 0 };
+    Encoding::Version2::Argument arg(temp, sizeof(temp));
+    ReturnErrorOnFailure(Encoding::Version2::Encode(id, const_cast<uint32_t *>(value), arg));
+    return Set(id, arg);
+}
+
+CHIP_ERROR Set(uint16_t id, uint64_t value)
+{
+    // Version2 has no Int64u encoder; store as an 8-byte binary value.
+    return Set(id, reinterpret_cast<const uint8_t *>(&value), sizeof(value));
+}
+
+CHIP_ERROR Set(uint16_t id, const uint64_t * value)
+{
+    if (nullptr == value)
+    {
+        return Set(id, static_cast<const uint8_t *>(nullptr), 0);
+    }
+    return Set(id, *value);
+}
+
+CHIP_ERROR Get(uint16_t id, uint64_t & value)
+{
+    size_t size = 0;
+    ReturnErrorOnFailure(Get(id, reinterpret_cast<uint8_t *>(&value), sizeof(value), size));
+    VerifyOrReturnError(size == sizeof(value), CHIP_ERROR_INVALID_ARGUMENT);
+    return CHIP_NO_ERROR;
+}
+
 CHIP_ERROR Set(uint16_t id, const uint8_t * value, size_t size)
 {
-    uint8_t temp[kArgumentBufferSize] = { 0 };
-    Encoding::Version2::Argument arg(temp, sizeof(temp));
+    // The encoded entry must fit in a flash page, which is the only limit on the value size
+    VerifyOrReturnError(size <= kPageSize - kMaxHeaderSize, CHIP_ERROR_INVALID_ARGUMENT);
+    // Encode into a buffer sized for this value (Argument allocates it when no storage is given)
+    Encoding::Version2::Argument arg(nullptr, kMaxHeaderSize + size);
+    VerifyOrReturnError(nullptr != arg.pBegin, CHIP_ERROR_NO_MEMORY);
     ReturnErrorOnFailure(Encoding::Version2::Encode(id, value, size, arg));
     return Set(id, arg);
 }
 
 CHIP_ERROR Get(uint16_t id, uint8_t * value, size_t max_size, size_t & size)
 {
-
-    uint8_t temp[kArgumentBufferSize] = { 0 };
+    // Find() points the argument value into the page, no scratch storage is needed
+    uint8_t temp[1] = { 0 };
     Encoding::Version2::Argument arg(temp, sizeof(temp));
     ReturnErrorOnFailure(Get(id, arg));
     VerifyOrReturnError(Encoding::Version2::Type_Binary == arg.type, CHIP_ERROR_INVALID_ARGUMENT);
     VerifyOrReturnError(arg.size <= max_size, CHIP_ERROR_BUFFER_TOO_SMALL);
     memcpy(value, arg.value.b, arg.size);
     size = arg.size;
+    return CHIP_NO_ERROR;
+}
+
+CHIP_ERROR GetSpan(uint16_t id, ByteSpan & out)
+{
+    uint8_t temp[1] = { 0 };
+    Encoding::Version2::Argument arg(temp, sizeof(temp));
+    ReturnErrorOnFailure(Get(id, arg));
+    VerifyOrReturnError(Encoding::Version2::Type_Binary == arg.type, CHIP_ERROR_INVALID_ARGUMENT);
+    out = ByteSpan(arg.value.b, arg.size);
     return CHIP_NO_ERROR;
 }
 
