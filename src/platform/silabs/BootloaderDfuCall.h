@@ -18,6 +18,10 @@
 
 #pragma once
 
+extern "C" {
+#include "em_device.h" // Defines _SILICON_LABS_32B_SERIES_2 used below
+}
+
 #ifdef _SILICON_LABS_32B_SERIES_2
 extern "C" {
 #include "sl_core.h"

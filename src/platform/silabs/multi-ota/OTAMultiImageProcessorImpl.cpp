@@ -20,7 +20,9 @@
 #include <app/clusters/ota-requestor/OTARequestorInterface.h>
 #include <lib/support/BufferReader.h>
 #include <platform/DiagnosticDataProvider.h>
+#ifndef SLI_SI91X_MCU_INTERFACE
 #include <platform/silabs/BootloaderDfuCall.h>
+#endif
 #include <platform/silabs/multi-ota/OTAMultiImageProcessorImpl.h>
 
 using namespace chip::DeviceLayer;
