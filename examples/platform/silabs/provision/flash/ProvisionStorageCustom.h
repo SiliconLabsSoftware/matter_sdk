@@ -38,35 +38,32 @@ namespace Provision {
 
 /**
  * Invoke @p fn with a ByteSpan of the stored MQTT client private key.
- * The span points into flash and is valid only for the duration of @p fn.
+ * The key is copied into a temporary buffer for the duration of @p fn.
  * Prefer SetMqttTlsContext() when populating an MQTT TLS context.
  */
 template <typename F>
 CHIP_ERROR WithMqttClientKey(CustomStorage & storage, F && fn)
 {
     (void) storage;
-    ByteSpan key;
-    // Look up via Flash so the raw key never goes through CustomStorage::Get
-    // (which denies read-back over the provisioning protocol).
     constexpr uint16_t kMqttClientKeyId = Parameters::ID::kCustomMinId + 7;
-    CHIP_ERROR err                      = Flash::GetSpan(kMqttClientKeyId, key);
+    constexpr size_t kMaxKeySize        = 1024;
+    uint8_t key_buf[kMaxKeySize];
+    size_t key_size = 0;
+    CHIP_ERROR err  = Flash::Get(kMqttClientKeyId, key_buf, sizeof(key_buf), key_size);
     if (err == CHIP_DEVICE_ERROR_CONFIG_NOT_FOUND)
     {
         return CHIP_ERROR_NOT_FOUND;
     }
     ReturnErrorOnFailure(err);
-    return std::forward<F>(fn)(key);
+    return std::forward<F>(fn)(ByteSpan(key_buf, key_size));
 }
 
 #if defined(SLI_SI91X_MCU_INTERFACE) && SLI_SI91X_MCU_INTERFACE
 
 #if defined(MQTT_TLS_ENABLE) && MQTT_TLS_ENABLE
 /**
- * Populate @p context->cert_ctx with zero-copy pointers into flash for the
- * MQTT root CA, client certificate and client private key.
- *
- * The returned pointers remain valid until the next Flash::Set() / Commit().
- * Call this immediately before connect; do not provision concurrently.
+ * Populate @p context->cert_ctx with the MQTT root CA, client certificate and
+ * client private key (copied into staging buffers owned by this module).
  */
 CHIP_ERROR SetMqttTlsContext(CustomStorage & storage, mqtt_tls_context_t * context);
 #endif
