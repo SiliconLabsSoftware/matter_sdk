@@ -28,6 +28,7 @@
 #include <lib/support/CodeUtils.h>
 #include <lib/support/logging/CHIPLogging.h>
 
+namespace MatterMqttBridge {
 namespace {
 
 using namespace chip;
@@ -46,15 +47,6 @@ CHIP_ERROR InitInvokeTlvReader(const uint8_t * tlv, size_t tlvLen, TLVReader & r
 }
 
 } // namespace
-
-CHIP_ERROR MqttCommandInjector::EncodeInvokeTlv(chip::ClusterId clusterId, chip::CommandId commandId,
-                                                const MatterMqttCodecTypes::ArgsView * args, uint8_t * tlvBuffer,
-                                                size_t tlvBufferSize, size_t & tlvLen) const
-{
-    TLVReader reader;
-    tlvLen = 0;
-    return BuildInvokeReader(clusterId, commandId, args, tlvBuffer, tlvBufferSize, reader, tlvLen);
-}
 
 CHIP_ERROR MqttCommandInjector::Invoke(const MatterMqttTopic::ParsedCommandTopic & command, const uint8_t * invokeTlv,
                                        size_t invokeTlvLen)
@@ -88,3 +80,5 @@ CHIP_ERROR MqttCommandInjector::Invoke(const MatterMqttTopic::ParsedCommandTopic
     }
     return CHIP_NO_ERROR;
 }
+
+} // namespace MatterMqttBridge
