@@ -77,6 +77,9 @@ ForwardingCamera sCamera;
 DeviceLayer::NetworkCommissioning::GenericThreadDriver sThreadDriver;
 using NetworkFeature = ThreadFeature;
 #else
+// With the code-driven data model, MatterConfig.cpp does not create the Wi-Fi driver: the app owns it.
+// SlWiFiDriver::GetInstance() only returns it once NetworkCommissioningCluster::Init() has initialized it.
+DeviceLayer::NetworkCommissioning::SlWiFiDriver sWiFiDriver;
 using NetworkFeature = WifiFeature;
 #endif
 
@@ -190,7 +193,7 @@ CHIP_ERROR AppTask::InitCodeDrivenDataModel(chip::PersistentStorageDelegate & st
 #if CHIP_ENABLE_OPENTHREAD
     NetworkFeature::Context networkContext{ .threadDriver = sThreadDriver };
 #else
-    NetworkFeature::Context networkContext{ .wifiDriver = *DeviceLayer::NetworkCommissioning::SlWiFiDriver::GetInstance() };
+    NetworkFeature::Context networkContext{ .wifiDriver = sWiFiDriver };
 #endif
 
 #if defined(SILABS_OTA_ENABLED) && SILABS_OTA_ENABLED
