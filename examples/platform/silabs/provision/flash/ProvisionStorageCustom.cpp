@@ -298,8 +298,8 @@ CHIP_ERROR SetHttpsNetCredentials(CustomStorage & storage)
     ReturnErrorOnFailure(ReadBinary(kHttpsRootCa, sCaBuf, sizeof(sCaBuf), sCaLen));
     VerifyOrReturnError(sCaLen > 0, CHIP_ERROR_NOT_FOUND);
 
-    sl_status_t status =
-        sl_net_set_credential(SL_NET_TLS_CLIENT_CREDENTIAL_ID(0), SL_NET_SIGNING_CERTIFICATE, sCaBuf, static_cast<uint32_t>(sCaLen));
+    sl_status_t status = sl_net_set_credential(static_cast<sl_net_credential_id_t>(SL_NET_HTTP_CLIENT_CREDENTIAL_ID(0)), SL_NET_HTTP_CLIENT_CREDENTIAL, sCaBuf,
+                                               static_cast<uint32_t>(sCaLen));
     ReturnErrorOnFailure(MapSlStatus(status));
 
     CHIP_ERROR user_err = ReadBinary(kHttpsUsername, sUserBuf, sizeof(sUserBuf), sUserLen);
