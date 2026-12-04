@@ -348,19 +348,15 @@ CHIP_ERROR TCPEndPointImplLwIP::DriveSendingImpl()
                 sendLen = sendWindowSize;
 
             // Call LwIP to queue the data to be sent, telling it if there's more data to come.
-            // Data is queued in-place as a reference within the source packet buffer. It is
-            // critical that the underlying packet buffer not be freed until the data
-            // is acknowledged, otherwise retransmissions could use an invalid
-            // backing. Using TCP_WRITE_FLAG_COPY would eliminate this requirement, but overall
-            // requires many more memory allocations which may be problematic when very
-            // memory-constrained or when using pool-based allocations.
+            // Copied so each segment is one pbuf: the SiWx917 driver only transmits the first pbuf of a chain.
             err_t lwipErr = RunOnTCPIPRet([this, sendData, sendLen, canSend, &err]() -> err_t {
                 if (mTCP == nullptr)
                 {
                     err = CHIP_ERROR_CONNECTION_ABORTED;
                     return ERR_OK;
                 }
-                return tcp_write(mTCP, sendData, sendLen, (canSend) ? TCP_WRITE_FLAG_MORE : 0);
+                return tcp_write(mTCP, sendData, sendLen,
+                                 static_cast<u8_t>(TCP_WRITE_FLAG_COPY | ((canSend) ? TCP_WRITE_FLAG_MORE : 0)));
             });
             if (err != CHIP_NO_ERROR)
             {

@@ -402,8 +402,15 @@ Status CameraHost::CaptureSnapshot(const MmicLink::ClusterCommand & command, con
     auto stream   = streamId ? mSnapshotStreams.find(static_cast<uint16_t>(*streamId)) : mSnapshotStreams.begin();
     if (stream == mSnapshotStreams.end())
     {
-        LogError("CaptureSnapshot: no such snapshot stream");
-        return Status::kNotFound;
+        // The SoC only re-sends its allocated streams when it boots, not when the host restarts.
+        constexpr uint8_t kDefaultSnapshotQuality = 90;
+        LogInfo("CaptureSnapshot: snapshot stream unknown to the host (restarted?), using %ux%u, quality %u", width, height,
+                kDefaultSnapshotQuality);
+        SnapshotStream snapshot;
+        snapshot.quality   = kDefaultSnapshotQuality;
+        snapshot.maxWidth  = width;
+        snapshot.maxHeight = height;
+        stream = mSnapshotStreams.emplace(streamId ? static_cast<uint16_t>(*streamId) : uint16_t{ 0 }, snapshot).first;
     }
     width  = std::min(width, stream->second.maxWidth);
     height = std::min(height, stream->second.maxHeight);
