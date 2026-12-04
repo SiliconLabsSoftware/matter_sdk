@@ -1,7 +1,7 @@
 name: silabs-sync-efr32-docker-image
 
 on:
-  pull_request_target:
+  pull_request:
     branches:
       - main
       - "release_*"
