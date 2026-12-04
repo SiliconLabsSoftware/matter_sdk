@@ -197,7 +197,7 @@ The Matter specification carries the image in the `Data` field of the
 CaptureSnapshotResponse: the whole image is one Matter message, sent by the SoC.
 
 1.  The SoC forwards CaptureSnapshot with the largest image the response can
-    carry on the session of the client: about 40 kB on a TCP session (Wi-Fi
+    carry on the session of the client: about 24 kB on a TCP session (Wi-Fi
     app, set by `CHIP_SYSTEM_CONFIG_MAX_LARGE_BUFFER_SIZE_BYTES` in
     `include/CHIPProjectConfig.h`), about 1 kB on an MRP (UDP) session, the only
     one available on Thread. The SoC logs the exact limit.

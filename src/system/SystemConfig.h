@@ -401,6 +401,9 @@
  *      In LwIP builds, this selects whether to use LwIP @pbuf_type @PBUF_RAM (1)
  *      or @PBUF_POOL (0) for System::PacketBuffer allocations.
  *
+ *      With PBUF_RAM, regular-size buffers still come from the pbuf pool: only buffers larger than a pool buffer
+ *      are allocated from the heap, each of CHIP_SYSTEM_CONFIG_MAX_LARGE_BUFFER_SIZE_BYTES.
+ *
  *      Note that this does not affect allocations by LwIP itself, e.g. the normal receive path.
  */
 #ifndef CHIP_SYSTEM_CONFIG_PACKETBUFFER_LWIP_PBUF_RAM

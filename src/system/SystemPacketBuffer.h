@@ -179,7 +179,8 @@ public:
         else
             return LWIP_MEM_ALIGN_SIZE(memp_sizes[this->pool]) - kStructureSize;
 #elif CHIP_SYSTEM_CONFIG_PACKETBUFFER_LWIP_PBUF_RAM
-        return PacketBuffer::kMaxAllocSize;
+        // See New(): pool pbufs hold regular-size buffers, heap pbufs are always kMaxAllocSize.
+        return pbuf_match_allocsrc(this, PBUF_POOL) ? kMaxSizeWithoutReserve : PacketBuffer::kMaxAllocSize;
 #else
 #error "Unimplemented PacketBuffer storage case"
 #endif
