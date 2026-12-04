@@ -43,12 +43,17 @@ namespace DeviceLayer {
 namespace Silabs {
 namespace MultiOTA {
 
-CHIP_ERROR OTAMultiImageProcessorImpl::Init(OTADownloader * downloader, Provision::IProvisionStorageWriter & storageWriter,
-                                            Provision::IProvisionCrypto & crypto)
+CHIP_ERROR OTAMultiImageProcessorImpl::Init(OTADownloader * downloader, Provision::IProvisionStorageReader & storageReader,
+                                            Provision::IProvisionStorageWriter & storageWriter, Provision::IProvisionCrypto & crypto)
 {
     VerifyOrReturnError(downloader != nullptr, CHIP_ERROR_INVALID_ARGUMENT);
 
     gImageProcessor.SetOTADownloader(downloader);
+#if defined(SL_MATTER_ENABLE_OTA_ENCRYPTION) && SL_MATTER_ENABLE_OTA_ENCRYPTION
+    OTATlvProcessor::SetProvisionStorageReader(storageReader);
+#else
+    (void) storageReader;
+#endif
 
     return OtaHookInit(storageWriter, crypto);
 }

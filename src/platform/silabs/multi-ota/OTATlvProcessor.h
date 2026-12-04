@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <headers/ProvisionStorageInterfaces.h>
 #include <lib/core/Optional.h>
 #include <lib/support/ScopedMemoryBuffer.h>
 #include <lib/support/Span.h>
@@ -159,6 +160,10 @@ public:
 #ifdef SL_MATTER_ENABLE_OTA_ENCRYPTION
     bool IsLastBlock() const { return mLastBlock; }
 
+    static void SetProvisionStorageReader(Provision::IProvisionStorageReader & storageReader)
+    {
+        sProvisionStorageReader = &storageReader;
+    }
     CHIP_ERROR vOtaProcessInternalEncryption(MutableByteSpan & block);
     /**
      * @brief Remove padding from the given block.
@@ -208,6 +213,7 @@ protected:
     /* Expected byte size of the OTAEncryptionKeyLength */
     static constexpr size_t kOTAEncryptionKeyLength = 16;
     uint32_t mUnalignmentNum                        = 0;
+    inline static Provision::IProvisionStorageReader * sProvisionStorageReader = nullptr;
 #endif
     bool mLastBlock                              = false;
     uint32_t mLength                             = 0;

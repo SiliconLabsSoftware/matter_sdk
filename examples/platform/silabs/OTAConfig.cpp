@@ -36,6 +36,7 @@
 
 #if defined(SL_MATTER_ENABLE_MULTI_OTA_REQUESTOR) && SL_MATTER_ENABLE_MULTI_OTA_REQUESTOR
 #include <provision/ProvisionCrypto.h>
+#include <provision/ProvisionStorageReader.h>
 #include <provision/ProvisionStorageWriter.h>
 #endif // SL_MATTER_ENABLE_MULTI_OTA_REQUESTOR
 
@@ -177,9 +178,10 @@ void OTAConfig::Init()
     gRequestorUser.Init(&gRequestorCore, &imageProcessor);
 
 #if defined(SL_MATTER_ENABLE_MULTI_OTA_REQUESTOR) && SL_MATTER_ENABLE_MULTI_OTA_REQUESTOR
-    // The factory data OTA processor persists attestation credentials through the
-    // same storage writer and crypto backends used by provisioning.
-    CHIP_ERROR err = imageProcessor.Init(&gDownloader, chip::DeviceLayer::Silabs::Provision::ProvisionStorageWriter::GetInstance(),
+    // The OTA processors use the same provision storage and crypto backends as provisioning:
+    // the reader for the OTA TLV encryption key, the writer and crypto for factory data.
+    CHIP_ERROR err = imageProcessor.Init(&gDownloader, chip::DeviceLayer::Silabs::Provision::ProvisionStorageReader::GetInstance(),
+                                         chip::DeviceLayer::Silabs::Provision::ProvisionStorageWriter::GetInstance(),
                                          chip::DeviceLayer::Silabs::Provision::ProvisionCrypto::GetInstance());
 #else
     CHIP_ERROR err = imageProcessor.Init(&gDownloader);
