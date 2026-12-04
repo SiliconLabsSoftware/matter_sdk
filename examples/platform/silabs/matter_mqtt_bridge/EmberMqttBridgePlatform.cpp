@@ -166,7 +166,7 @@ CHIP_ERROR ReadViaEmberAsString(const chip::app::ConcreteAttributePath & path, c
     return CHIP_ERROR_NOT_FOUND;
 }
 
-const char * ArgText(const MatterMqttCodecTypes::ArgsView * args, const char * name)
+const char * ArgText(const MatterMqttBridge::MatterMqttCodecTypes::ArgsView * args, const char * name)
 {
     if (args == nullptr)
     {
@@ -193,7 +193,7 @@ CHIP_ERROR ParseDecimalString(const char * text, long & out)
 }
 
 CHIP_ERROR EncodeInvokePayload(chip::ClusterId clusterId, chip::CommandId commandId,
-                               const MatterMqttCodecTypes::ArgsView * args, TLVWriter & writer)
+                               const MatterMqttBridge::MatterMqttCodecTypes::ArgsView * args, TLVWriter & writer)
 {
 #if defined(ZCL_USING_ON_OFF_CLUSTER_SERVER)
     using namespace Clusters::OnOff::Commands;
@@ -265,33 +265,27 @@ CHIP_ERROR EncodeInvokePayload(chip::ClusterId clusterId, chip::CommandId comman
     return CHIP_ERROR_UNSUPPORTED_CHIP_FEATURE;
 }
 
-CHIP_ERROR FinalizeInvokeReader(TLVWriter & writer, uint8_t * tlvBuffer, TLVReader & reader, size_t & tlvLen)
-{
-    ReturnErrorOnFailure(writer.Finalize());
-    tlvLen = writer.GetLengthWritten();
-    reader.Init(tlvBuffer, tlvLen);
-    ReturnErrorOnFailure(reader.Next());
-    VerifyOrReturnError(reader.GetType() == TLVType::kTLVType_Structure, CHIP_ERROR_INVALID_ARGUMENT);
-    return CHIP_NO_ERROR;
-}
-
 } // namespace
 
 CHIP_ERROR EmberMqttAttributeValueReader::ReadAsString(const chip::app::ConcreteAttributePath & path, char * out, size_t outLen)
 {
     const CHIP_ERROR err = ReadViaEmberAsString(path, out, outLen);
-    VerifyOrReturnError(err != CHIP_NO_ERROR, CHIP_NO_ERROR);
-    MATTER_MQTT_LOG_DETAIL("attribute read failed ep=%u attr=" ChipLogFormatMEI " err=%" CHIP_ERROR_FORMAT,
-                           static_cast<unsigned>(path.mEndpointId), ChipLogValueMEI(path.mAttributeId), err.Format());
+    if (err != CHIP_NO_ERROR)
+    {
+        MATTER_MQTT_LOG_DETAIL("attribute read failed ep=%u attr=" ChipLogFormatMEI " err=%" CHIP_ERROR_FORMAT,
+                               static_cast<unsigned>(path.mEndpointId), ChipLogValueMEI(path.mAttributeId), err.Format());
+    }
     return err;
 }
 
-CHIP_ERROR PlatformMqttCommandInjector::BuildInvokeReader(chip::ClusterId clusterId, chip::CommandId commandId,
-                                                          const MatterMqttCodecTypes::ArgsView * args, uint8_t * tlvBuffer,
-                                                          size_t tlvBufferSize, TLVReader & reader, size_t & tlvLen) const
+CHIP_ERROR PlatformMqttCommandInjector::EncodeInvokeTlv(chip::ClusterId clusterId, chip::CommandId commandId,
+                                                        const MatterMqttBridge::MatterMqttCodecTypes::ArgsView * args,
+                                                        uint8_t * tlvBuffer, size_t tlvBufferSize, size_t & tlvLen) const
 {
     TLVWriter writer;
     writer.Init(tlvBuffer, tlvBufferSize);
     ReturnErrorOnFailure(EncodeInvokePayload(clusterId, commandId, args, writer));
-    return FinalizeInvokeReader(writer, tlvBuffer, reader, tlvLen);
+    ReturnErrorOnFailure(writer.Finalize());
+    tlvLen = writer.GetLengthWritten();
+    return CHIP_NO_ERROR;
 }

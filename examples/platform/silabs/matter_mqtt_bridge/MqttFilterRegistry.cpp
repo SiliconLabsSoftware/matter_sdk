@@ -25,11 +25,11 @@ namespace {
 using namespace chip::app::Clusters;
 
 #if defined(ZCL_USING_ON_OFF_CLUSTER_SERVER)
-constexpr MatterMqttAttributeFilter kOnOffAttributes[] = {
+constexpr MatterMqttBridge::MatterMqttAttributeFilter kOnOffAttributes[] = {
     { OnOff::Attributes::OnOff::Id },
 };
 
-constexpr MatterMqttCommandFilter kOnOffCommands[] = {
+constexpr MatterMqttBridge::MatterMqttCommandFilter kOnOffCommands[] = {
     { OnOff::Commands::On::Id },
     { OnOff::Commands::Off::Id },
     { OnOff::Commands::Toggle::Id },
@@ -37,32 +37,32 @@ constexpr MatterMqttCommandFilter kOnOffCommands[] = {
 #endif
 
 #if defined(ZCL_USING_THERMOSTAT_CLUSTER_SERVER)
-constexpr MatterMqttAttributeFilter kThermostatAttributes[] = {
+constexpr MatterMqttBridge::MatterMqttAttributeFilter kThermostatAttributes[] = {
     { Thermostat::Attributes::LocalTemperature::Id },
     { Thermostat::Attributes::OccupiedHeatingSetpoint::Id },
     { Thermostat::Attributes::OccupiedCoolingSetpoint::Id },
     { Thermostat::Attributes::SystemMode::Id },
 };
 
-constexpr MatterMqttCommandFilter kThermostatCommands[] = {
+constexpr MatterMqttBridge::MatterMqttCommandFilter kThermostatCommands[] = {
     { Thermostat::Commands::SetpointRaiseLower::Id },
 };
 #endif
 
 #if defined(ZCL_USING_DOOR_LOCK_CLUSTER_SERVER)
 // Attributes only: timed-invoke commands (e.g. LockDoor) are not MQTT-injectable.
-constexpr MatterMqttAttributeFilter kDoorLockAttributes[] = {
+constexpr MatterMqttBridge::MatterMqttAttributeFilter kDoorLockAttributes[] = {
     { DoorLock::Attributes::LockState::Id },
 };
 #endif
 
 #if defined(ZCL_USING_WINDOW_COVERING_CLUSTER_SERVER)
-constexpr MatterMqttAttributeFilter kWindowAttributes[] = {
+constexpr MatterMqttBridge::MatterMqttAttributeFilter kWindowAttributes[] = {
     { WindowCovering::Attributes::CurrentPositionLiftPercent100ths::Id },
     { WindowCovering::Attributes::CurrentPositionTiltPercent100ths::Id },
 };
 
-constexpr MatterMqttCommandFilter kWindowCommands[] = {
+constexpr MatterMqttBridge::MatterMqttCommandFilter kWindowCommands[] = {
     { WindowCovering::Commands::GoToLiftPercentage::Id },
     { WindowCovering::Commands::GoToTiltPercentage::Id },
 };
@@ -70,7 +70,7 @@ constexpr MatterMqttCommandFilter kWindowCommands[] = {
 
 #if defined(ZCL_USING_ON_OFF_CLUSTER_SERVER) || defined(ZCL_USING_THERMOSTAT_CLUSTER_SERVER) || \
     defined(ZCL_USING_DOOR_LOCK_CLUSTER_SERVER) || defined(ZCL_USING_WINDOW_COVERING_CLUSTER_SERVER)
-const MatterMqttClusterFilter kPlatformMqttClusterFilters[] = {
+const MatterMqttBridge::MatterMqttClusterFilter kPlatformMqttClusterFilters[] = {
 #if defined(ZCL_USING_ON_OFF_CLUSTER_SERVER)
     { OnOff::Id, kOnOffAttributes, sizeof(kOnOffAttributes) / sizeof(kOnOffAttributes[0]), kOnOffCommands,
       sizeof(kOnOffCommands) / sizeof(kOnOffCommands[0]) },
@@ -91,11 +91,11 @@ const MatterMqttClusterFilter kPlatformMqttClusterFilters[] = {
 
 } // namespace
 
-chip::Span<const MatterMqttClusterFilter> GetPlatformMqttClusterFilters()
+chip::Span<const MatterMqttBridge::MatterMqttClusterFilter> GetPlatformMqttClusterFilters()
 {
 #if defined(ZCL_USING_ON_OFF_CLUSTER_SERVER) || defined(ZCL_USING_THERMOSTAT_CLUSTER_SERVER) || \
     defined(ZCL_USING_DOOR_LOCK_CLUSTER_SERVER) || defined(ZCL_USING_WINDOW_COVERING_CLUSTER_SERVER)
-    return chip::Span<const MatterMqttClusterFilter>(kPlatformMqttClusterFilters);
+    return chip::Span<const MatterMqttBridge::MatterMqttClusterFilter>(kPlatformMqttClusterFilters);
 #else
     return {};
 #endif

@@ -23,7 +23,7 @@
 #include <lib/support/CodeUtils.h>
 #include <server/Server.h>
 
-PlatformDeviceMqttProfile::PlatformDeviceMqttProfile(const MatterMqttClusterFilterRegistry * filterRegistry)
+PlatformDeviceMqttProfile::PlatformDeviceMqttProfile(const MatterMqttBridge::MatterMqttClusterFilterRegistry * filterRegistry)
     : mFilterRegistry(filterRegistry)
 {}
 
@@ -34,7 +34,7 @@ bool PlatformDeviceMqttProfile::IsAttributeAllowed(chip::ClusterId cluster,
     {
         return false;
     }
-    const MatterMqttClusterFilter * clusterFilter = mFilterRegistry->FindByClusterId(cluster);
+    const MatterMqttBridge::MatterMqttClusterFilter * clusterFilter = mFilterRegistry->FindByClusterId(cluster);
     return clusterFilter != nullptr && mFilterRegistry->FindAttribute(clusterFilter, attribute) != nullptr;
 }
 

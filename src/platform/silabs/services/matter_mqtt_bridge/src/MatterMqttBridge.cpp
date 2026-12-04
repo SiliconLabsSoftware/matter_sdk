@@ -23,8 +23,6 @@
 #include <lib/support/logging/CHIPLogging.h>
 #include <platform/CHIPDeviceLayer.h>
 
-#include <app/util/attribute-storage.h>
-#include <app/util/endpoint-config-api.h>
 #include <lib/support/Span.h>
 #include <platform/silabs/services/mqtt_client.h>
 
@@ -79,8 +77,10 @@ chip::DeviceLayer::Silabs::MqttClient * sClient = nullptr;
 
 MatterMqttBridgeConfig sConfig;
 
-// Subscribe stores the topic pointer until the MQTT thread handles it, so each endpoint keeps its own buffer.
-char sCommandSubscriptionTopics[MAX_ENDPOINT_COUNT][MATTER_MQTT_MAX_TOPIC_LEN] = {};
+// One wildcard subscription covers all endpoints: a single topic buffer keeps RAM use low and only one
+// Paho message handler slot is used. Endpoint 0 is rejected by DeviceMqttProfile::IsEndpointAllowed.
+// MqttClient::Subscribe keeps this pointer until the MQTT thread finishes MQTTSubscribe.
+char sCommandSubscriptionTopic[MATTER_MQTT_MAX_TOPIC_LEN] = {};
 
 uint32_t sAttributePublishSeq = 0;
 BridgeSlot sBridgeSlots[kBridgeSlotCount];
@@ -306,7 +306,7 @@ bool OnInboundMessage(chip::CharSpan topic, chip::ByteSpan payload)
     return true;
 }
 
-// Subscribe to matter/v1/{deviceId}/ep/{endpoint}/cluster/+/cmd/+ for each registered endpoint except root.
+// Subscribe to matter/v1/{deviceId}/ep/+/cluster/+/cmd/+
 void SubscribeCommands()
 {
     DeviceMqttProfile * profile = sConfig.profile;
@@ -319,32 +319,21 @@ void SubscribeCommands()
         return;
     }
 
-    const uint16_t endpointCount = emberAfEndpointCount();
-    const auto qos               = static_cast<chip::DeviceLayer::Silabs::MqttQoS>(sConfig.commandQos);
-    for (uint16_t index = 0; index < endpointCount && index < MAX_ENDPOINT_COUNT; ++index)
+    const auto qos = static_cast<chip::DeviceLayer::Silabs::MqttQoS>(sConfig.commandQos);
+    if (MatterMqttTopic::BuildCommandSubscriptionTopic(profile->GetMqttDeviceNodeId(), sCommandSubscriptionTopic,
+                                                       MATTER_MQTT_MAX_TOPIC_LEN) != CHIP_NO_ERROR)
     {
-        const chip::EndpointId endpoint = emberAfEndpointFromIndex(index);
-        if (endpoint == chip::kInvalidEndpointId || endpoint == chip::kRootEndpointId)
-        {
-            continue;
-        }
-
-        char * topic = sCommandSubscriptionTopics[index];
-        if (MatterMqttTopic::BuildCommandSubscriptionTopic(profile->GetMqttDeviceNodeId(), endpoint, topic,
-                                                           MATTER_MQTT_MAX_TOPIC_LEN) != CHIP_NO_ERROR)
-        {
-            MATTER_MQTT_LOG_ERROR("command subscription topic build failed ep=%u", static_cast<unsigned>(endpoint));
-            continue;
-        }
-
-        if (sClient->Subscribe(topic, qos, nullptr) != CHIP_NO_ERROR)
-        {
-            MATTER_MQTT_LOG_ERROR("command subscription subscribe failed topic=%s", topic);
-            continue;
-        }
-        MATTER_MQTT_LOG("subscribed command subscription nodeId=0x" ChipLogFormatX64 " ep=%u topic=%s",
-                        ChipLogValueX64(profile->GetMqttDeviceNodeId()), static_cast<unsigned>(endpoint), topic);
+        MATTER_MQTT_LOG_ERROR("command subscription topic build failed");
+        return;
     }
+
+    if (sClient->Subscribe(sCommandSubscriptionTopic, qos, nullptr) != CHIP_NO_ERROR)
+    {
+        MATTER_MQTT_LOG_ERROR("command subscription subscribe failed topic=%s", sCommandSubscriptionTopic);
+        return;
+    }
+    MATTER_MQTT_LOG("subscribed command subscription nodeId=0x" ChipLogFormatX64 " topic=%s",
+                    ChipLogValueX64(profile->GetMqttDeviceNodeId()), sCommandSubscriptionTopic);
 }
 
 void InitOnMatterThread(intptr_t /* arg */)
