@@ -45,7 +45,7 @@ template <typename F>
 CHIP_ERROR WithMqttClientKey(CustomStorage & storage, F && fn)
 {
     (void) storage;
-    constexpr uint16_t kMqttClientKeyId = Parameters::ID::kCustomMinId + 7;
+    constexpr uint16_t kMqttClientKeyId = Parameters::ID::kMinCustomId + 7;
     constexpr size_t kMaxKeySize        = 1024;
     uint8_t key_buf[kMaxKeySize];
     size_t key_size = 0;

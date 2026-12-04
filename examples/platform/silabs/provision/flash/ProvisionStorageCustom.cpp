@@ -39,19 +39,19 @@ namespace Provision {
 
 namespace {
 // MQTT Configuration (custom IDs 0x0002..0x0009)
-constexpr uint16_t kMqttRootCa        = Parameters::ID::kCustomMinId + 1; // 0x0002
-constexpr uint16_t kMqttServerAddress = Parameters::ID::kCustomMinId + 2;
-constexpr uint16_t kMqttServerPort    = Parameters::ID::kCustomMinId + 3;
-constexpr uint16_t kMqttClientId      = Parameters::ID::kCustomMinId + 4;
-constexpr uint16_t kMqttUsername      = Parameters::ID::kCustomMinId + 5;
-constexpr uint16_t kMqttPassword      = Parameters::ID::kCustomMinId + 6;
-constexpr uint16_t kMqttClientKey     = Parameters::ID::kCustomMinId + 7;
-constexpr uint16_t kMqttClientCert    = Parameters::ID::kCustomMinId + 8;
+constexpr uint16_t kMqttRootCa        = Parameters::ID::kMinCustomId + 1; // 0x0002
+constexpr uint16_t kMqttServerAddress = Parameters::ID::kMinCustomId + 2;
+constexpr uint16_t kMqttServerPort    = Parameters::ID::kMinCustomId + 3;
+constexpr uint16_t kMqttClientId      = Parameters::ID::kMinCustomId + 4;
+constexpr uint16_t kMqttUsername      = Parameters::ID::kMinCustomId + 5;
+constexpr uint16_t kMqttPassword      = Parameters::ID::kMinCustomId + 6;
+constexpr uint16_t kMqttClientKey     = Parameters::ID::kMinCustomId + 7;
+constexpr uint16_t kMqttClientCert    = Parameters::ID::kMinCustomId + 8;
 // HTTPS OTA Configuration (custom IDs 0x000c..0x000f)
-constexpr uint16_t kHttpsRootCa   = Parameters::ID::kCustomMinId + 11;
-constexpr uint16_t kHttpsOtaUrl   = Parameters::ID::kCustomMinId + 12;
-constexpr uint16_t kHttpsUsername = Parameters::ID::kCustomMinId + 13;
-constexpr uint16_t kHttpsPassword = Parameters::ID::kCustomMinId + 14;
+constexpr uint16_t kHttpsRootCa   = Parameters::ID::kMinCustomId + 11;
+constexpr uint16_t kHttpsOtaUrl   = Parameters::ID::kMinCustomId + 12;
+constexpr uint16_t kHttpsUsername = Parameters::ID::kMinCustomId + 13;
+constexpr uint16_t kHttpsPassword = Parameters::ID::kMinCustomId + 14;
 
 // Flash binary encode buffer holds at most 2048 payload bytes.
 constexpr size_t kMaxBinarySize        = 2048;
@@ -66,7 +66,7 @@ constexpr size_t kMaxHttpsPasswordSize = 139;
 
 bool IsCustomKey(uint16_t id)
 {
-    return (id >= Parameters::ID::kCustomMinId) && (id <= Parameters::ID::kCustomMaxId);
+    return (id >= Parameters::ID::kMinCustomId) && (id <= Parameters::ID::kMaxCustomId);
 }
 
 bool IsKnownCustomId(uint16_t id)
