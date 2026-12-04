@@ -151,6 +151,7 @@ CHIP_ERROR OTAFirmwareProcessor::ApplyAction()
     }
 #endif // SL_BTLCTRL_MUX
 
+    LockRadioProcessing();
 #ifdef SL_CATALOG_WATCHDOG_MANAGER_PRESENT
     sli_watchdog_manager_hal_disable(); // Disable the watchdog to avoid it from triggering during the verifyImage call.
 #endif                                  // SL_CATALOG_WATCHDOG_MANAGER_PRESENT
@@ -158,6 +159,7 @@ CHIP_ERROR OTAFirmwareProcessor::ApplyAction()
 #ifdef SL_CATALOG_WATCHDOG_MANAGER_PRESENT
     sli_watchdog_manager_hal_enable(); // Re-enable the watchdog.
 #endif                                 // SL_CATALOG_WATCHDOG_MANAGER_PRESENT
+    UnlockRadioProcessing();
 
     if (err != SL_BOOTLOADER_OK)
     {
@@ -175,7 +177,9 @@ CHIP_ERROR OTAFirmwareProcessor::ApplyAction()
         return SL_GENERIC_OTA_ERROR;
     }
 
+    LockRadioProcessing();
     WRAP_BL_DFU_CALL(err = bootloader_setImageToBootload(mSlotId))
+    UnlockRadioProcessing();
     if (err != SL_BOOTLOADER_OK)
     {
         LogBootloaderApiError("bootloader_setImageToBootload", static_cast<int32_t>(err));

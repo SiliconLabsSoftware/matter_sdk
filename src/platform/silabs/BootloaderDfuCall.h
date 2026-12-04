@@ -18,14 +18,10 @@
 
 #pragma once
 
-extern "C" {
 #include "em_device.h" // Defines _SILICON_LABS_32B_SERIES_2 used below
-}
 
 #ifdef _SILICON_LABS_32B_SERIES_2
-extern "C" {
 #include "sl_core.h"
-}
 
 // Series 2 bootloader calls must run in a critical section for thread safety.
 #define WRAP_BL_DFU_CALL(code)                                                                                                     \
@@ -39,3 +35,31 @@ extern "C" {
         code;                                                                                                                      \
     }
 #endif
+
+#if (!defined(SL_WIFI) || !SL_WIFI) && defined(_SILICON_LABS_32B_SERIES_3)
+#include <platform/CHIPDeviceLayer.h>
+#endif
+
+namespace chip {
+namespace DeviceLayer {
+namespace Silabs {
+
+// SE access is not thread safe. It asserts if other tasks access it during bootloader_verifyImage or
+// bootloader_setImageToBootload - MATTER-4155 - PLATFORM_HYD-3235
+inline void LockRadioProcessing()
+{
+#if (!defined(SL_WIFI) || !SL_WIFI) && defined(_SILICON_LABS_32B_SERIES_3)
+    ThreadStackMgr().LockThreadStack();
+#endif
+}
+
+inline void UnlockRadioProcessing()
+{
+#if (!defined(SL_WIFI) || !SL_WIFI) && defined(_SILICON_LABS_32B_SERIES_3)
+    ThreadStackMgr().UnlockThreadStack();
+#endif
+}
+
+} // namespace Silabs
+} // namespace DeviceLayer
+} // namespace chip

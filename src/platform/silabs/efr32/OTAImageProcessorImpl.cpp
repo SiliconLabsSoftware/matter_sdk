@@ -48,7 +48,9 @@ static chip::OTAImageProcessorImpl gImageProcessor;
 
 using namespace chip::DeviceLayer;
 using namespace chip::DeviceLayer::Internal;
+using chip::DeviceLayer::Silabs::LockRadioProcessing;
 using chip::DeviceLayer::Silabs::LogBootloaderApiError;
+using chip::DeviceLayer::Silabs::UnlockRadioProcessing;
 
 namespace chip {
 
@@ -236,22 +238,6 @@ void OTAImageProcessorImpl::HandleFinalize(intptr_t context)
 
     ChipLogProgress(SoftwareUpdate, "OTA image downloaded successfully");
     SILABS_TRACE_END(TimeTraceOperation::kImageUpload);
-}
-
-// TODO: SE access is not thread safe. It asserts if other tasks accesses it during bootloader_verifyImage or
-// bootloader_setImageToBootload steps - MATTER-4155 - PLATFORM_HYD-3235
-void OTAImageProcessorImpl::LockRadioProcessing()
-{
-#if (!defined(SL_WIFI) || !SL_WIFI) && defined(_SILICON_LABS_32B_SERIES_3)
-    ThreadStackMgr().LockThreadStack();
-#endif
-}
-
-void OTAImageProcessorImpl::UnlockRadioProcessing()
-{
-#if (!defined(SL_WIFI) || !SL_WIFI) && defined(_SILICON_LABS_32B_SERIES_3)
-    ThreadStackMgr().UnlockThreadStack();
-#endif
 }
 
 void OTAImageProcessorImpl::HandleApply(intptr_t context)
