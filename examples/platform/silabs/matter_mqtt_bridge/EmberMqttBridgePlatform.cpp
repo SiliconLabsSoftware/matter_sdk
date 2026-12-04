@@ -40,6 +40,8 @@
 #include <cstdlib>
 #include <cstring>
 
+using namespace MatterMqttBridge;
+
 namespace {
 
 using namespace chip;
@@ -166,7 +168,7 @@ CHIP_ERROR ReadViaEmberAsString(const chip::app::ConcreteAttributePath & path, c
     return CHIP_ERROR_NOT_FOUND;
 }
 
-const char * ArgText(const MatterMqttBridge::MatterMqttCodecTypes::ArgsView * args, const char * name)
+const char * ArgText(const MatterMqttCodecTypes::ArgsView * args, const char * name)
 {
     if (args == nullptr)
     {
@@ -193,7 +195,7 @@ CHIP_ERROR ParseDecimalString(const char * text, long & out)
 }
 
 CHIP_ERROR EncodeInvokePayload(chip::ClusterId clusterId, chip::CommandId commandId,
-                               const MatterMqttBridge::MatterMqttCodecTypes::ArgsView * args, TLVWriter & writer)
+                               const MatterMqttCodecTypes::ArgsView * args, TLVWriter & writer)
 {
 #if defined(ZCL_USING_ON_OFF_CLUSTER_SERVER)
     using namespace Clusters::OnOff::Commands;
@@ -279,7 +281,7 @@ CHIP_ERROR EmberMqttAttributeValueReader::ReadAsString(const chip::app::Concrete
 }
 
 CHIP_ERROR PlatformMqttCommandInjector::EncodeInvokeTlv(chip::ClusterId clusterId, chip::CommandId commandId,
-                                                        const MatterMqttBridge::MatterMqttCodecTypes::ArgsView * args,
+                                                        const MatterMqttCodecTypes::ArgsView * args,
                                                         uint8_t * tlvBuffer, size_t tlvBufferSize, size_t & tlvLen) const
 {
     TLVWriter writer;
