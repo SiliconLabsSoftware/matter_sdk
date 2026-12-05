@@ -42,7 +42,8 @@ extern uint8_t linker_nvm_end[];
 
 namespace {
 constexpr size_t kPageSize           = FLASH_PAGE_SIZE;
-constexpr size_t kMaxBinaryValue     = 1024;
+// Must cover CustomStorage binary caps (payloads up to 2048 bytes).
+constexpr size_t kMaxBinaryValue     = 2048;
 constexpr size_t kArgumentBufferSize = 2 * sizeof(uint16_t) + kMaxBinaryValue;
 } // namespace
 
