@@ -42,7 +42,8 @@ extern uint8_t linker_nvm_end[];
 
 namespace {
 constexpr size_t kPageSize           = FLASH_PAGE_SIZE;
-constexpr size_t kMaxBinaryValue     = 1024;
+// Must cover CustomStorage binary caps (payloads up to 2048 bytes).
+constexpr size_t kMaxBinaryValue     = 2048;
 constexpr size_t kArgumentBufferSize = 2 * sizeof(uint16_t) + kMaxBinaryValue;
 } // namespace
 
@@ -108,7 +109,8 @@ CHIP_ERROR Set(uint16_t id, Encoding::Buffer & in)
     uint8_t * page = sActivePage;
     uint16_t total = 0;
     Encoding::Buffer reader(page, kPageSize, true);
-    uint8_t temp[kArgumentBufferSize] = { 0 };
+    // Find() only records metadata and points into the page, the argument storage is unused
+    uint8_t temp[1] = { 0 };
     Encoding::Version2::Argument found(temp, sizeof(temp));
 
     // Decode total
