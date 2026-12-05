@@ -90,16 +90,17 @@ public:
      *        The VerifyAndTransitionToLowPowerMode function is responsible of then queriyng the ApplicationSleepManager to
      *        determine in which low power state the Wi-Fi device can transition to.
      */
-    void OnSubscriptionTerminated(chip::app::ReadHandler & aReadHandler);
+    void OnSubscriptionTerminated(chip::app::ReadHandler & aReadHandler) override;
 
     /**
      * @brief Calls the WifiSleepManager VerifyAndTransitionToLowPowerMode.
      *        The VerifyAndTransitionToLowPowerMode function is responsible of then queriyng the ApplicationSleepManager to
      *        determine in which low power state the Wi-Fi device can transition to.
      */
-    void OnSubscriptionEstablished(chip::app::ReadHandler & aReadHandler);
+    void OnSubscriptionEstablished(chip::app::ReadHandler & aReadHandler) override;
 
-    CHIP_ERROR OnSubscriptionRequested(chip::app::ReadHandler & aReadHandler, chip::Transport::SecureSession & aSecureSession);
+    CHIP_ERROR OnSubscriptionRequested(chip::app::ReadHandler & aReadHandler,
+                                       chip::Transport::SecureSession & aSecureSession) override;
 
     // WifiSleepManager::ApplicationCallback implementation
 
@@ -160,7 +161,6 @@ private:
     static ApplicationSleepManager mInstance;
     chip::FabricTable * mFabricTable                                  = nullptr;
     chip::app::SubscriptionsInfoProvider * mSubscriptionsInfoProvider = nullptr;
-    chip::CommissioningWindowManager * mCommissioningWindowManager    = nullptr;
     chip::DeviceLayer::Silabs::WifiSleepManager * mWifiSleepManager   = nullptr;
 
     bool mIsCommissionningWindowOpen = false;
