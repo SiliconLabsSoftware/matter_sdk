@@ -257,14 +257,18 @@ public:
     void Start(const ScopedNodeId & peer)
     {
         // An SDP usually exceeds an MRP message: such commands need a TCP session with the requestor.
-        constexpr size_t kInvokeOverhead = 100;
-        const auto capability            = (mParams.size() + kInvokeOverhead > kMaxSecureSduLengthBytes)
-                       ? TransportPayloadCapability::kLargePayload
-                       : TransportPayloadCapability::kMRPPayload;
+        const auto capability =
+            NeedsLargePayload() ? TransportPayloadCapability::kLargePayload : TransportPayloadCapability::kMRPPayload;
         Server::GetInstance().GetCASESessionManager()->FindOrEstablishSession(peer, &mOnConnected, &mOnFailure, capability);
     }
 
 private:
+    bool NeedsLargePayload() const
+    {
+        constexpr size_t kInvokeOverhead = 100;
+        return mParams.size() + kInvokeOverhead > kMaxSecureSduLengthBytes;
+    }
+
     static void OnConnected(void * context, Messaging::ExchangeManager & exchangeMgr, const SessionHandle & sessionHandle)
     {
         std::unique_ptr<PendingRelay> self(static_cast<PendingRelay *>(context));
@@ -294,8 +298,10 @@ private:
             ChipLogError(Camera, "ForwardingCamera: requestor command " ChipLogFormatMEI " failed: %" CHIP_ERROR_FORMAT,
                          ChipLogValueMEI(commandId), error.Format());
         };
+        // A large-payload CommandSender always allocates a CHIP_SYSTEM_CONFIG_MAX_LARGE_BUFFER_SIZE_BYTES heap buffer.
         return Controller::InvokeCommandRequest(&exchangeMgr, sessionHandle, mEndpoint, command, onSuccess, onFailure,
-                                                NullOptional, NullOptional, nullptr, sessionHandle->AllowsLargePayload());
+                                                NullOptional, NullOptional, nullptr,
+                                                NeedsLargePayload() && sessionHandle->AllowsLargePayload());
     }
 
     CHIP_ERROR Send(Messaging::ExchangeManager & exchangeMgr, const SessionHandle & sessionHandle)
