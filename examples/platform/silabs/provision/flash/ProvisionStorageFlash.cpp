@@ -108,7 +108,8 @@ CHIP_ERROR Set(uint16_t id, Encoding::Buffer & in)
     uint8_t * page = sActivePage;
     uint16_t total = 0;
     Encoding::Buffer reader(page, kPageSize, true);
-    // Find() only records metadata and points into the page, the argument storage is unused
+    // Find() returns offset/size (and may point value.b into the page); it does not
+    // copy into Argument's buffer, so a 1-byte stub is enough to construct it.
     uint8_t temp[1] = { 0 };
     Encoding::Version2::Argument found(temp, sizeof(temp));
 
