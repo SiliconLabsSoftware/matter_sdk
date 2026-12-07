@@ -74,9 +74,9 @@ source_set("storage") {
     sources += [ "ProvisionChannel.h" ]
 
     if (use_provision_flash_storage) {
-      sources += [ 
-        "${impl_folder}/ProvisionStorageCustom.h",
+      sources += [
         "${impl_folder}/ProvisionStorageCustom.cpp",
+        "${impl_folder}/ProvisionStorageCustom.h",
       ]
     } else {
       sources += [ "ProvisionStorageCustom.cpp" ]
