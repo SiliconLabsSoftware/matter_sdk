@@ -65,7 +65,7 @@ static_assert(UINT32_MAX / SL_MATTER_MQTT_RECONNECT_INTERVAL_MS >= (1u << SL_MAT
 // Empty string -> 0 (unused); otherwise include the trailing NUL for PEM parsers.
 size_t PemCredentialLen(const uint8_t * pem, size_t maxLen)
 {
-    const size_t len = strnlen(reinterpret_cast<const char *>(pem), (maxLen - 1)); // -1 to exclude the trailing NUL
+    const size_t len = strnlen(reinterpret_cast<const char *>(pem), maxLen);
     return len == 0 ? 0 : len + 1;                                                 // +1 to include the trailing NUL
 }
 
