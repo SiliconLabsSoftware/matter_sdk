@@ -279,7 +279,8 @@ CHIP_ERROR MatterMqttClient::LoadClientConfig(CustomStorage & storage,
         if (err == CHIP_ERROR_NOT_FOUND)
         {
             memcpy(sCaCertificate, SL_MATTER_MQTT_TLS_CA_CERTIFICATE, sizeof(SL_MATTER_MQTT_TLS_CA_CERTIFICATE));
-            err = CHIP_NO_ERROR;
+            size = sizeof(SL_MATTER_MQTT_TLS_CA_CERTIFICATE);
+            err  = CHIP_NO_ERROR;
         }
 #endif // SL_MATTER_MQTT_TLS_CA_CERTIFICATE
         VerifyOrReturnError(err == CHIP_NO_ERROR, err);
@@ -293,7 +294,8 @@ CHIP_ERROR MatterMqttClient::LoadClientConfig(CustomStorage & storage,
         if (err == CHIP_ERROR_NOT_FOUND)
         {
             memcpy(sClientCertificate, SL_MATTER_MQTT_TLS_CLIENT_CERTIFICATE, sizeof(SL_MATTER_MQTT_TLS_CLIENT_CERTIFICATE));
-            err = CHIP_NO_ERROR;
+            size = sizeof(SL_MATTER_MQTT_TLS_CLIENT_CERTIFICATE);
+            err  = CHIP_NO_ERROR;
         }
 #endif // SL_MATTER_MQTT_TLS_CLIENT_CERTIFICATE
         VerifyOrReturnError(err == CHIP_NO_ERROR, err);
@@ -307,7 +309,8 @@ CHIP_ERROR MatterMqttClient::LoadClientConfig(CustomStorage & storage,
         if (err == CHIP_ERROR_NOT_FOUND)
         {
             memcpy(sClientKey, SL_MATTER_MQTT_TLS_CLIENT_KEY, sizeof(SL_MATTER_MQTT_TLS_CLIENT_KEY));
-            err = CHIP_NO_ERROR;
+            size = sizeof(SL_MATTER_MQTT_TLS_CLIENT_KEY);
+            err  = CHIP_NO_ERROR;
         }
 #endif // SL_MATTER_MQTT_TLS_CLIENT_KEY
         VerifyOrReturnError(err == CHIP_NO_ERROR, err);
@@ -335,7 +338,7 @@ CHIP_ERROR MatterMqttClient::LoadBrokerConfig(CustomStorage & storage, chip::Dev
 #if defined(SL_MATTER_MQTT_BROKER_ENDPOINT)
     if (err == CHIP_ERROR_NOT_FOUND)
     {
-        memcpy(sBrokerEndpoint, SL_MATTER_MQTT_BROKER_ENDPOINT, size);
+        memcpy(sBrokerEndpoint, SL_MATTER_MQTT_BROKER_ENDPOINT, sizeof(SL_MATTER_MQTT_BROKER_ENDPOINT));
         err = CHIP_NO_ERROR;
     }
 #endif // SL_MATTER_MQTT_BROKER_ENDPOINT
