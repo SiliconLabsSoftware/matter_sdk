@@ -80,19 +80,29 @@ sl_status_t nvm3_deinitDefault(void)
     return nvm3_close(nvm3_defaultHandle);
 }
 #endif // _SILICON_LABS_32B_SERIES_3
+#else
+// TrustZone non-secure links the SDK nvm3_default instance. The local copy above
+// would duplicate nvm3_defaultHandle, but the generator still has to place NVM3
+// from the host flash size before SilabsConfig opens it.
+extern "C" {
+#include <nvm3.h>
+#include <nvm3_default.h>
+#include <nvm3_default_config.h>
+}
+#endif // !defined(SL_TRUSTZONE_NONSECURE)
 
 void setNvm3End(uint32_t end_addr)
 {
 #ifndef _SILICON_LABS_32B_SERIES_3
-    uint32_t size             = NVM3_DEFAULT_NVM_SIZE;
-    uint32_t nvm3_start_addr  = (end_addr - size);
-    nvm3_defaultInit->nvmAdr  = (nvm3_HalPtr_t) nvm3_start_addr;
+    uint32_t size            = NVM3_DEFAULT_NVM_SIZE;
+    uint32_t nvm3_start_addr = (end_addr - size);
+    nvm3_defaultInit->nvmAdr = (nvm3_HalPtr_t) nvm3_start_addr;
     nvm3_defaultInit->nvmSize = size;
     nvm3_initDefault();
+#else
+    (void) end_addr;
 #endif // _SILICON_LABS_32B_SERIES_3
 }
-
-#endif // !defined(SL_TRUSTZONE_NONSECURE)
 
 /*
  * This block is necessary because the SPAM abstraction expects an implementation of the NvmInit and VerifyIfUpdated functions.
