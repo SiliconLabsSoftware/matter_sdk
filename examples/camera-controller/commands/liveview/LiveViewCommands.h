@@ -33,6 +33,10 @@ public:
         AddArgument("min-bitrate", 0, UINT32_MAX, &mMinBitRate);
         AddArgument("audio-stream-id", 0, UINT16_MAX, &mAudioStreamId,
                     "Allocated audio stream to add to the WebRTC session. Video only when absent.");
+        AddArgument("watermark-enabled", 0, 1, &mWatermarkEnabled,
+                    "WatermarkEnabled of VideoStreamAllocate. Required by cameras with the Watermark feature only.");
+        AddArgument("osd-enabled", 0, 1, &mOSDEnabled,
+                    "OSDEnabled of VideoStreamAllocate. Required by cameras with the OnScreenDisplay feature only.");
     }
 
     /////////// CHIPCommand Interface /////////
@@ -48,6 +52,8 @@ private:
     chip::Optional<uint16_t> mMinFrameRate;
     chip::Optional<uint32_t> mMinBitRate;
     chip::Optional<uint16_t> mAudioStreamId;
+    chip::Optional<bool> mWatermarkEnabled;
+    chip::Optional<bool> mOSDEnabled;
 };
 
 class LiveViewStopCommand : public CHIPCommand

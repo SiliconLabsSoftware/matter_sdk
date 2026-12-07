@@ -256,7 +256,12 @@ public:
 
     void Start(const ScopedNodeId & peer)
     {
-        Server::GetInstance().GetCASESessionManager()->FindOrEstablishSession(peer, &mOnConnected, &mOnFailure);
+        // An SDP usually exceeds an MRP message: such commands need a TCP session with the requestor.
+        constexpr size_t kInvokeOverhead = 100;
+        const auto capability            = (mParams.size() + kInvokeOverhead > kMaxSecureSduLengthBytes)
+                       ? TransportPayloadCapability::kLargePayload
+                       : TransportPayloadCapability::kMRPPayload;
+        Server::GetInstance().GetCASESessionManager()->FindOrEstablishSession(peer, &mOnConnected, &mOnFailure, capability);
     }
 
 private:
@@ -289,7 +294,8 @@ private:
             ChipLogError(Camera, "ForwardingCamera: requestor command " ChipLogFormatMEI " failed: %" CHIP_ERROR_FORMAT,
                          ChipLogValueMEI(commandId), error.Format());
         };
-        return Controller::InvokeCommandRequest(&exchangeMgr, sessionHandle, mEndpoint, command, onSuccess, onFailure);
+        return Controller::InvokeCommandRequest(&exchangeMgr, sessionHandle, mEndpoint, command, onSuccess, onFailure,
+                                                NullOptional, NullOptional, nullptr, sessionHandle->AllowsLargePayload());
     }
 
     CHIP_ERROR Send(Messaging::ExchangeManager & exchangeMgr, const SessionHandle & sessionHandle)

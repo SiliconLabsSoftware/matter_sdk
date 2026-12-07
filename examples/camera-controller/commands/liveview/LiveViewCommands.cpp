@@ -39,7 +39,7 @@ CHIP_ERROR LiveViewStartCommand::RunCommand()
 
     ReturnErrorOnFailure(camera::DeviceManager::Instance().AllocateVideoStream(
         mPeerNodeId, streamUsage, camera::WebRTCOfferType::kProvideOffer, mMinResWidth, mMinResHeight, mMinFrameRate, mMinBitRate,
-        mAudioStreamId));
+        mAudioStreamId, mWatermarkEnabled, mOSDEnabled));
 
     // VideoStreamAllocate and the WebRTC session setup continue asynchronously.
     SetCommandExitStatus(CHIP_NO_ERROR);

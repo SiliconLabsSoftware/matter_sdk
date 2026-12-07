@@ -90,12 +90,13 @@ void DeviceManager::Shutdown()
 CHIP_ERROR DeviceManager::AllocateVideoStream(NodeId nodeId, uint8_t streamUsage, WebRTCOfferType offerType,
                                               Optional<uint16_t> minWidth, Optional<uint16_t> minHeight,
                                               Optional<uint16_t> minFrameRate, Optional<uint32_t> minBitRate,
-                                              Optional<uint16_t> audioStreamId)
+                                              Optional<uint16_t> audioStreamId, Optional<bool> watermarkEnabled,
+                                              Optional<bool> osdEnabled)
 {
     ChipLogProgress(Camera, "Allocate a video stream on the camera device.");
 
     CHIP_ERROR error = mAVStreamManagment.AllocateVideoStream(nodeId, kCameraEndpointId, streamUsage, minWidth, minHeight,
-                                                              minFrameRate, minBitRate);
+                                                              minFrameRate, minBitRate, watermarkEnabled, osdEnabled);
 
     if (error != CHIP_NO_ERROR)
     {

@@ -195,8 +195,13 @@ Wait for the command to complete and confirm that commissioning was successful.
    below.
 
 ```
-liveview start 1 --min-res-width 640 --min-res-height 480 --min-framerate 30
+liveview start 1 --min-res-width 640 --min-res-height 480 --min-framerate 30 --watermark-enabled 0 --osd-enabled 0
 ```
+
+Pass `--watermark-enabled` and `--osd-enabled` only when the camera has the
+Watermark and OnScreenDisplay features (as the Linux camera-app does): a camera
+rejects VideoStreamAllocate with `INVALID_COMMAND` when these fields do not
+match its features.
 
 To see what video formats and resolutions your camera supports, first list the
 available video devices, then check the formats for your specific device:

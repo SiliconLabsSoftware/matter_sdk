@@ -532,7 +532,8 @@ class MainWindow(QMainWindow):
             if receiver is not None:
                 receiver.reset()
         log_offset = self._controller.log_size()
-        result = await self._controller.start_live_view(self.node, width, height, LIVE_VIEW_FRAME_RATE, audio_stream)
+        result = await self._controller.start_live_view(self.node, width, height, LIVE_VIEW_FRAME_RATE, audio_stream,
+                                                        self._info)
         if not result.ok:
             await self._release_audio(audio_stream)
             return False, f"liveview start: {result.error}"

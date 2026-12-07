@@ -55,13 +55,17 @@ public:
      * @param minResHeight Optional minimum height for the video stream. If not specified, uses default value.
      * @param minFrameRate Optional minimum frame rate for the video stream. If not specified, uses default value.
      * @param minBitRate   Optional minimum bit rate for the video stream. If not specified, uses default value.
+     * @param watermarkEnabled WatermarkEnabled field, to send only when the camera has the Watermark feature.
+     * @param osdEnabled   OSDEnabled field, to send only when the camera has the OnScreenDisplay feature.
      * @return CHIP_ERROR  CHIP_NO_ERROR on success, or an appropriate error code on failure.
      */
     CHIP_ERROR AllocateVideoStream(chip::NodeId nodeId, chip::EndpointId endpointId, uint8_t streamUsage,
                                    chip::Optional<uint16_t> minResWidth  = chip::NullOptional,
                                    chip::Optional<uint16_t> minResHeight = chip::NullOptional,
                                    chip::Optional<uint16_t> minFrameRate = chip::NullOptional,
-                                   chip::Optional<uint32_t> minBitRate   = chip::NullOptional);
+                                   chip::Optional<uint32_t> minBitRate   = chip::NullOptional,
+                                   chip::Optional<bool> watermarkEnabled = chip::MakeOptional(false),
+                                   chip::Optional<bool> osdEnabled       = chip::MakeOptional(false));
 
     /**
      * @brief Sends a VideoStreamDeallocate command to the device.

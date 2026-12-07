@@ -47,7 +47,8 @@ void AVStreamManagement::Init(Controller::DeviceCommissioner * commissioner)
 
 CHIP_ERROR AVStreamManagement::AllocateVideoStream(NodeId nodeId, EndpointId endpointId, uint8_t streamUsage,
                                                    Optional<uint16_t> minResWidth, Optional<uint16_t> minResHeight,
-                                                   Optional<uint16_t> minFrameRate, Optional<uint32_t> minBitRate)
+                                                   Optional<uint16_t> minFrameRate, Optional<uint32_t> minBitRate,
+                                                   Optional<bool> watermarkEnabled, Optional<bool> osdEnabled)
 {
     VerifyOrReturnError(mCommissioner != nullptr, CHIP_ERROR_INCORRECT_STATE);
 
@@ -112,8 +113,9 @@ CHIP_ERROR AVStreamManagement::AllocateVideoStream(NodeId nodeId, EndpointId end
 
     mVideoStreamAllocate.keyFrameInterval = kKeyFrameInterval;
 
-    mVideoStreamAllocate.watermarkEnabled.SetValue(false);
-    mVideoStreamAllocate.OSDEnabled.SetValue(false);
+    // The camera rejects these fields (INVALID_COMMAND) unless it has the matching feature, and requires them if it has.
+    mVideoStreamAllocate.watermarkEnabled = watermarkEnabled;
+    mVideoStreamAllocate.OSDEnabled       = osdEnabled;
 
     mEndpointId  = endpointId;
     mCommandType = CommandType::kVideoStreamAllocate;

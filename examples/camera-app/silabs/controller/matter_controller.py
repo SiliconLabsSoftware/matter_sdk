@@ -353,12 +353,17 @@ class CameraController:
         return await self.invoke(AVSM, "audio-stream-deallocate", str(stream_id), node, endpoint)
 
     async def start_live_view(self, node: int, width: int, height: int, frame_rate: int,
-                              audio_stream: Optional[int]) -> CommandResult:
+                              audio_stream: Optional[int], info: DeviceInfo) -> CommandResult:
         """VideoStreamAllocate and WebRTC ProvideOffer by the controller. Returns before the session is up."""
         command = (f"liveview start {node} --min-res-width {width} --min-res-height {height} "
                    f"--min-framerate {frame_rate}")
         if audio_stream is not None:
             command += f" --audio-stream-id {audio_stream}"
+        # The camera requires these optional fields exactly when it has the matching feature.
+        if info.has(FEATURE_WATERMARK):
+            command += " --watermark-enabled 0"
+        if info.has(FEATURE_ON_SCREEN_DISPLAY):
+            command += " --osd-enabled 0"
         return await self.run(command)
 
     def log_size(self) -> int:
