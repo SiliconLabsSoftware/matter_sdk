@@ -43,21 +43,7 @@ using chip::CharSpan;
 using chip::DeviceLayer::ConnectivityMgr;
 using chip::DeviceLayer::Silabs::MqttBroker;
 using chip::DeviceLayer::Silabs::MqttClientConfig;
-using chip::DeviceLayer::Silabs::Provision::CustomStorage;
-using chip::DeviceLayer::Silabs::Provision::kMaxBinarySize;
-using chip::DeviceLayer::Silabs::Provision::kMaxClientIdSize;
-using chip::DeviceLayer::Silabs::Provision::kMaxMqttPasswordSize;
-using chip::DeviceLayer::Silabs::Provision::kMaxMqttUsernameSize;
-using chip::DeviceLayer::Silabs::Provision::kMaxServerAddressSize;
-using chip::DeviceLayer::Silabs::Provision::kMqttClientCert;
-using chip::DeviceLayer::Silabs::Provision::kMqttClientId;
-using chip::DeviceLayer::Silabs::Provision::kMqttClientKey;
-using chip::DeviceLayer::Silabs::Provision::kMqttPassword;
-using chip::DeviceLayer::Silabs::Provision::kMqttRootCa;
-using chip::DeviceLayer::Silabs::Provision::kMqttServerAddress;
-using chip::DeviceLayer::Silabs::Provision::kMqttServerPort;
-using chip::DeviceLayer::Silabs::Provision::kMqttTlsEnabled;
-using chip::DeviceLayer::Silabs::Provision::kMqttUsername;
+using namespace chip::DeviceLayer::Silabs::Provision;
 
 static_assert(UINT32_MAX / SL_MATTER_MQTT_RECONNECT_INTERVAL_MS >= (1u << SL_MATTER_MQTT_RECONNECT_MAX_BACKOFF),
               "MQTT reconnect backoff multiply will overflow uint32_t");
@@ -66,7 +52,7 @@ static_assert(UINT32_MAX / SL_MATTER_MQTT_RECONNECT_INTERVAL_MS >= (1u << SL_MAT
 size_t PemCredentialLen(const uint8_t * pem, size_t maxLen)
 {
     const size_t len = strnlen(reinterpret_cast<const char *>(pem), maxLen);
-    return len == 0 ? 0 : len + 1;                                                 // +1 to include the trailing NUL
+    return len == 0 ? 0 : len + 1; // +1 to include the trailing NUL
 }
 
 #if defined(SL_MATTER_ENABLE_MQTT_BRIDGE) && SL_MATTER_ENABLE_MQTT_BRIDGE
@@ -230,7 +216,8 @@ void MqttInboundDispatcher(CharSpan topic, ByteSpan payload, void * context)
 } // namespace
 #endif // SL_MATTER_ENABLE_MQTT_BRIDGE
 
-CHIP_ERROR MatterMqttClient::LoadClientConfig(CustomStorage & storage, chip::DeviceLayer::Silabs::MqttClientConfig & config)
+CHIP_ERROR MatterMqttClient::LoadClientConfig(CustomStorage & storage,
+                                              chip::DeviceLayer::Silabs::MqttClientConfig & config)
 {
     CHIP_ERROR err = CHIP_NO_ERROR;
     size_t size    = 0;
@@ -343,7 +330,8 @@ CHIP_ERROR MatterMqttClient::LoadBrokerConfig(CustomStorage & storage, chip::Dev
     broker.tlsHostname = SL_MATTER_MQTT_TLS_HOSTNAME;
 
     // compile time default values with override by stored in custom storage
-    err = storage.Get(kMqttServerAddress, reinterpret_cast<uint8_t *>(sBrokerEndpoint), kMaxServerAddressSize, size);
+    err = storage.Get(kMqttServerAddress, reinterpret_cast<uint8_t *>(sBrokerEndpoint), kMaxServerAddressSize,
+                      size);
 #if defined(SL_MATTER_MQTT_BROKER_ENDPOINT)
     if (err == CHIP_ERROR_NOT_FOUND)
     {
