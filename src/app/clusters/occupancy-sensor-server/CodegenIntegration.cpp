@@ -51,9 +51,8 @@ public:
     {
         OccupancySensingCluster::Config config(endpointId);
 
-        // No features enabled (defaults to PIR). If the app needs other features, it MUST instantiate and configure the cluster
-        // directly instead of relying on CodegenIntegration.
-        config.WithFeatures(BitFlags<Feature>(0u));
+        // Feature map comes from ZAP (0 if not configured there, which defaults to PIR sensor type).
+        config.WithFeatures(BitFlags<Feature>(featureMap));
 
         // If the optional HoldTime attribute is enabled, enable the HoldTime logic.
         // The delay attributes are required if the corresponding sensor feature is present.
@@ -99,7 +98,7 @@ void MatterOccupancySensingClusterInitCallback(EndpointId endpointId)
             .clusterId                 = OccupancySensing::Id,
             .fixedClusterInstanceCount = kOccupancySensingFixedClusterCount,
             .maxClusterInstanceCount   = kOccupancySensingMaxClusterCount,
-            .fetchFeatureMap           = false,
+            .fetchFeatureMap           = true,
             .fetchOptionalAttributes   = true,
         },
         integrationDelegate);
