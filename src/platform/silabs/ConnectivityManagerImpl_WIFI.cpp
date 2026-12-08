@@ -402,7 +402,14 @@ void ConnectivityManagerImpl::OnStationConnected()
     NetworkCommissioning::SlWiFiDriver * nwDriver = NetworkCommissioning::SlWiFiDriver::GetInstance();
     // Cannot use the driver if the instance is not initialized.
     VerifyOrDie(nwDriver != nullptr); // should never be null
-    nwDriver->UpdateNetworkingStatus();
+    if (!WifiInterface::GetInstance().IsLitSleepDisconnect())
+    {
+        nwDriver->UpdateNetworkingStatus();
+    }
+    else
+    {
+        WifiInterface::GetInstance().ClearLitSleepDisconnect();
+    }
     nwDriver->OnConnectWiFiNetwork();
 
     UpdateInternetConnectivityState();
@@ -418,7 +425,10 @@ void ConnectivityManagerImpl::OnStationDisconnected()
     NetworkCommissioning::SlWiFiDriver * nwDriver = NetworkCommissioning::SlWiFiDriver::GetInstance();
     // Cannot use the driver if the instance is not initialized.
     VerifyOrDie(nwDriver != nullptr); // should never be null
-    nwDriver->UpdateNetworkingStatus();
+    if (!WifiInterface::GetInstance().IsLitSleepDisconnect())
+    {
+        nwDriver->UpdateNetworkingStatus();
+    }
 
     // TODO: Invoke WARM to perform actions that occur when the WiFi station interface goes down.
     UpdateInternetConnectivityState();

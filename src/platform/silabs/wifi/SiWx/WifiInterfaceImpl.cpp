@@ -909,6 +909,7 @@ CHIP_ERROR WifiInterfaceImpl::ConfigureLITDisconnect()
     // second DISCONNECT with SL_STATUS_OK that disables ConnectivityManager auto-reconnect.
     VerifyOrReturnError(IsStationConnected(), CHIP_NO_ERROR);
 
+    mLitSleepDisconnect = true;
     TriggerDisconnection();
     return CHIP_NO_ERROR;
 }
