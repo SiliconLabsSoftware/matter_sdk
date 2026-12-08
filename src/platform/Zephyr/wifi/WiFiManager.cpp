@@ -450,7 +450,7 @@ void WiFiManager::ScanDoneHandler(Platform::UniquePtr<uint8_t> data, size_t leng
             {
                 ChipLogError(DeviceLayer, "Connection request failed");
                 // Clear mRssi so the next internal scan can accept an equal-or-lower RSSI match.
-                TEMPORARY_RETURN_IGNORED Instance().ClearStationProvisioningData();
+                LogErrorOnFailure(Instance().ClearStationProvisioningData());
                 Instance().mWiFiState = WIFI_STATE_DISCONNECTED;
                 Instance().ScheduleJoinRetry();
                 return;
@@ -528,7 +528,6 @@ void WiFiManager::ConnectHandler(Platform::UniquePtr<uint8_t> data, size_t lengt
             }
 
             // Wrong password is permanent. Other join failures retry with exponential backoff
-            // (Silabs-style); ConnectNetwork completes only on success or wrong password.
             if (connStatus == WIFI_STATUS_CONN_WRONG_PASSWORD)
             {
                 Instance().AbortConnectionRecovery();
@@ -675,10 +674,7 @@ void WiFiManager::PostConnectivityStatusChange(ConnectivityChange changeType)
 
 void WiFiManager::ScheduleJoinRetry()
 {
-    if (!mWantedNetwork.IsConfigured() || mApplicationDisconnectRequested)
-    {
-        return;
-    }
+    VerifyOrReturn(mWantedNetwork.IsConfigured() && !mApplicationDisconnectRequested);
 
     auto currentTimeout = CalculateNextRecoveryTime();
     ChipLogProgress(DeviceLayer, "Join failed; retrying in %u ms", currentTimeout.count());
@@ -699,7 +695,7 @@ void WiFiManager::Recover(System::Layer *, void *)
         return;
     }
 
-    // Optional bound from Kconfig (0 = unlimited, Silabs-style).
+    // If kConnectionRecoveryMaxOverallInterval has a non-zero value prevent endless re-scan.
     if (0 != kConnectionRecoveryMaxRetries && (++Instance().mConnectionRecoveryCounter > kConnectionRecoveryMaxRetries))
     {
         Instance().AbortConnectionRecovery();
@@ -729,7 +725,7 @@ void WiFiManager::ClearConnectionTarget()
 {
     AbortConnectionRecovery();
     mWantedNetwork.Erase();
-    TEMPORARY_RETURN_IGNORED Disconnect();
+    LogErrorOnFailure(Disconnect());
 }
 
 System::Clock::Milliseconds32 WiFiManager::CalculateNextRecoveryTime()

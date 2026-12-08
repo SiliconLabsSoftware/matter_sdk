@@ -177,7 +177,7 @@ CHIP_ERROR ZephyrWifiDriver::RevertConfiguration()
 
     if (!mStagingNetwork.IsConfigured())
     {
-        // No committed credentials: stop Silabs-style join retries for the staging network.
+        // No committed credentials: stop join retries for the staging network.
         WiFiManager::Instance().ClearConnectionTarget();
         return CHIP_NO_ERROR;
     }
