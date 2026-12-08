@@ -54,23 +54,23 @@ extern int GetEntropy_EFR32(uint8_t * buf, size_t bufSize);
 
 #if SL_USE_THREAD_DIRECT
 /**
- * Notifies application code of the outcome of a Thread Direct wakeup, without
- * exposing OpenThread types (otThreadDirectEvent, otThreadDirectPeerInfo) outside
- * the platform layer.
+ * Reports Thread Direct events with the peer's extended address, without exposing
+ * otThreadDirectEvent or otThreadDirectPeerInfo. Callbacks run in OpenThread context;
+ * copy the address before scheduling work in another context.
  */
 class ThreadDirectDelegate
 {
 public:
     virtual ~ThreadDirectDelegate() = default;
 
-    /// Called when a wakeup command is received from the target.
-    virtual void OnThreadDirectWakeupReceived() {}
-    /// Called when a link with the target of a prior ThreadDirectSendWakeup() is established.
-    virtual void OnThreadDirectLinked() {}
-    /// Called when a wakeup attempt fails to establish a link (e.g. no response from target).
-    virtual void OnThreadDirectLinkFailed() {}
-    /// Called when a link with the target is terminated.
-    virtual void OnThreadDirectUnlinked() {}
+    /// Called when a wakeup command is received from a peer.
+    virtual void OnThreadDirectWakeupReceived(const otExtAddress & extAddress) {}
+    /// Called when a link with a peer is established.
+    virtual void OnThreadDirectLinked(const otExtAddress & extAddress) {}
+    /// Called when a wakeup attempt fails to establish a link with a peer.
+    virtual void OnThreadDirectLinkFailed(const otExtAddress & extAddress) {}
+    /// Called when a link with a peer is terminated.
+    virtual void OnThreadDirectUnlinked(const otExtAddress & extAddress) {}
 };
 #endif // SL_USE_THREAD_DIRECT
 
@@ -104,11 +104,23 @@ public:
     void FactoryResetThreadStack();
 
 #if SL_USE_THREAD_DIRECT
-    void ThreadDirectSendWakeup();
-    void SetThreadDirectDelegate(ThreadDirectDelegate * delegate) { mThreadDirectDelegate = delegate; }
+    /**
+     * Starts a wake burst towards the given peer. Completion is reported through ThreadDirectDelegate.
+     *
+     * @return CHIP_NO_ERROR if the burst started, otherwise the reason the wakeup was rejected
+     *         (including an OpenThread error if a burst is already in progress).
+     */
+    CHIP_ERROR ThreadDirectSendWakeup(const otExtAddress & extAddress);
 
-    // TODO: Confirm needed before merging
-    ThreadDirectDelegate * GetThreadDirectDelegate() const { return mThreadDirectDelegate; }
+    /**
+     * Queries OpenThread for the link state with the given peer.
+     *
+     * @return CHIP_NO_ERROR if linked, CHIP_ERROR_NOT_CONNECTED if there is no link, otherwise the reason the
+     *         state could not be determined is mapped from an OpenThread error.
+     */
+    CHIP_ERROR VerifyThreadDirectConnected(const otExtAddress & extAddress);
+
+    void SetThreadDirectDelegate(ThreadDirectDelegate * delegate) { mThreadDirectDelegate = delegate; }
 #endif // SL_USE_THREAD_DIRECT
 
 private:
@@ -149,6 +161,8 @@ private:
     static void HandleDirectEvent(otThreadDirectEvent aEvent, const otThreadDirectPeerInfo * aPeerInfo, void * aContext);
 
     ThreadDirectDelegate * mThreadDirectDelegate = nullptr;
+    // LINK_FAILED can arrive without peer info; it is attributed to the last wakeup target.
+    otExtAddress mThreadDirectWakeupTarget{};
 #endif // SL_USE_THREAD_DIRECT
 };
 

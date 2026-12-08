@@ -33,7 +33,6 @@
 #include <openthread/platform/entropy.h>
 
 #if SL_USE_THREAD_DIRECT
-#include <platform/silabs/address_resolve/PreCommissioning.h>
 #define TD_SLW_PERIOD_SLOT 64 // 40000 us (unit of slot duration 625 us).
 // Should work at 64 (40 ms)
 #endif
@@ -230,27 +229,43 @@ exit:
     return MapOpenThreadError(otErr);
 }
 
-void ThreadStackManagerImpl::ThreadDirectSendWakeup()
+CHIP_ERROR ThreadStackManagerImpl::ThreadDirectSendWakeup(const otExtAddress & extAddress)
 {
-    otError error;
-    otExtAddress extAddress;
-    ReturnOnFailure(Internal::PreCommissioning::GetInstance().GetTargetExtAddress(extAddress));
+    VerifyOrReturnError(OTInstance() != nullptr, CHIP_ERROR_INCORRECT_STATE);
 
     ChipLogProgress(DeviceLayer,
                     "TD sending wakeup to %02X%02X%02X%02X%02X%02X%02X%02X (type=link)", extAddress.m8[0], extAddress.m8[1],
                     extAddress.m8[2], extAddress.m8[3], extAddress.m8[4], extAddress.m8[5], extAddress.m8[6], extAddress.m8[7]);
 
     _LockThreadStack();
-    error = otThreadDirectWakeup(sOTInstance, &extAddress, OT_THREAD_DIRECT_WAKE_TYPE_LINK,
-                                 0,  // interval: use configured default
-                                 0,  // duration: use configured default
-                                 0); // key index: use default wake key (129)
+    otError error = otThreadDirectWakeup(OTInstance(), &extAddress, OT_THREAD_DIRECT_WAKE_TYPE_LINK,
+                                         0,  // interval: use configured default
+                                         0,  // duration: use configured default
+                                         0); // key index: use default wake key (129)
+    if (error == OT_ERROR_NONE)
+    {
+        mThreadDirectWakeupTarget = extAddress;
+    }
     _UnlockThreadStack();
 
     if (error != OT_ERROR_NONE)
     {
         ChipLogError(DeviceLayer, "TD wakeup command rejected by OpenThread: %s", otThreadErrorToString(error));
     }
+    return MapOpenThreadError(error);
+}
+
+CHIP_ERROR ThreadStackManagerImpl::VerifyThreadDirectConnected(const otExtAddress & extAddress)
+{
+    VerifyOrReturnError(OTInstance() != nullptr, CHIP_ERROR_INCORRECT_STATE);
+
+    otThreadDirectPeerInfo peerInfo;
+    _LockThreadStack();
+    otError error = otThreadDirectGetPeerInfo(OTInstance(), &extAddress, &peerInfo);
+    _UnlockThreadStack();
+
+    VerifyOrReturnError(error != OT_ERROR_NOT_FOUND, CHIP_ERROR_NOT_CONNECTED);
+    return MapOpenThreadError(error);
 }
 
 void ThreadStackManagerImpl::HandleDirectEvent(otThreadDirectEvent aEvent, const otThreadDirectPeerInfo * aPeerInfo, void * aContext)
@@ -271,7 +286,7 @@ void ThreadStackManagerImpl::HandleDirectEvent(otThreadDirectEvent aEvent, const
                         (unsigned long) aPeerInfo->mWakeRvTimeUs, aPeerInfo->mWakeRetryCount, aPeerInfo->mWakeRetryInterval);
             if (sInstance.mThreadDirectDelegate != nullptr)
             {
-                sInstance.mThreadDirectDelegate->OnThreadDirectWakeupReceived();
+                sInstance.mThreadDirectDelegate->OnThreadDirectWakeupReceived(aPeerInfo->mExtAddress);
             }
             break;
         }
@@ -283,7 +298,7 @@ void ThreadStackManagerImpl::HandleDirectEvent(otThreadDirectEvent aEvent, const
         aPeerInfo->mExtAddress.m8[7]);
         if (sInstance.mThreadDirectDelegate != nullptr)
         {
-            sInstance.mThreadDirectDelegate->OnThreadDirectLinked();
+            sInstance.mThreadDirectDelegate->OnThreadDirectLinked(aPeerInfo->mExtAddress);
         }
         break;
 
@@ -302,7 +317,8 @@ void ThreadStackManagerImpl::HandleDirectEvent(otThreadDirectEvent aEvent, const
         }
         if (sInstance.mThreadDirectDelegate != nullptr)
         {
-            sInstance.mThreadDirectDelegate->OnThreadDirectLinkFailed();
+            sInstance.mThreadDirectDelegate->OnThreadDirectLinkFailed(
+                (aPeerInfo != nullptr) ? aPeerInfo->mExtAddress : sInstance.mThreadDirectWakeupTarget);
         }
         break;
 
@@ -310,7 +326,7 @@ void ThreadStackManagerImpl::HandleDirectEvent(otThreadDirectEvent aEvent, const
         ChipLogProgress(DeviceLayer, "TD link unlinked\r\n");
         if (sInstance.mThreadDirectDelegate != nullptr)
         {
-            sInstance.mThreadDirectDelegate->OnThreadDirectUnlinked();
+            sInstance.mThreadDirectDelegate->OnThreadDirectUnlinked(aPeerInfo->mExtAddress);
         }
         break;
 

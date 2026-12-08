@@ -69,7 +69,7 @@ constexpr uint8_t kThreadNetworkInfo[] = {
 
 // Matter fabric data.
 // PLACEHOLDER: Root CA certificate (Matter TLV).
-constexpr uint8_t kRcac[] = { 
+constexpr uint8_t kRcac[] = {
     0x15, 0x30, 0x01, 0x01, 0x01, 0x24, 0x02, 0x01, 0x37, 0x03, 0x24, 0x14, 0x01, 0x18, 0x26, 0x04,
     0x80, 0x22, 0x81, 0x27, 0x26, 0x05, 0x80, 0x25, 0x4d, 0x3a, 0x37, 0x06, 0x24, 0x14, 0x01, 0x18,
     0x24, 0x07, 0x01, 0x24, 0x08, 0x01, 0x30, 0x09, 0x41, 0x04, 0x3a, 0x39, 0x21, 0xfc, 0x8e, 0x83,
@@ -85,9 +85,9 @@ constexpr uint8_t kRcac[] = {
     0x43, 0x9c, 0xaf, 0xc4, 0xd8, 0x7a, 0x82, 0xd1, 0x06, 0x89, 0x9e, 0xc1, 0xb5, 0x30, 0x75, 0x2a,
     0xa2, 0x1c, 0x1f, 0xdc, 0x22, 0x87, 0x58, 0x86, 0x93, 0x1c, 0x50, 0x47, 0x60, 0x85, 0x91, 0xbb,
     0x33, 0x65, 0x18, 0x3c, 0x41, 0x7f, 0x18 };
-    
+
 // PLACEHOLDER: Intermediate CA certificate (Matter TLV). Optional depending on the chain. If no ICAC, leave empty.
-constexpr uint8_t kIcac[] = { 
+constexpr uint8_t kIcac[] = {
     0x15, 0x30, 0x01, 0x01, 0x01, 0x24, 0x02, 0x01, 0x37, 0x03, 0x24, 0x14, 0x01, 0x18, 0x26, 0x04,
     0x80, 0x22, 0x81, 0x27, 0x26, 0x05, 0x80, 0x25, 0x4d, 0x3a, 0x37, 0x06, 0x24, 0x13, 0x02, 0x18,
     0x24, 0x07, 0x01, 0x24, 0x08, 0x01, 0x30, 0x09, 0x41, 0x04, 0x18, 0x3f, 0xe9, 0x81, 0xe4, 0xf4,
@@ -106,7 +106,7 @@ constexpr uint8_t kIcac[] = {
 
 // PLACEHOLDER: Node Operational Certificate (Matter TLV). Encodes this device's
 // Used to derive the public key for the operational keypair, must match.
-constexpr uint8_t kNoc[] = { 
+constexpr uint8_t kNoc[] = {
     0x15, 0x30, 0x01, 0x01, 0x01, 0x24, 0x02, 0x01, 0x37, 0x03, 0x24, 0x13, 0x02, 0x18, 0x26, 0x04,
     0x80, 0x22, 0x81, 0x27, 0x26, 0x05, 0x80, 0x25, 0x4d, 0x3a, 0x37, 0x06, 0x24, 0x15, 0x01, 0x24,
     0x11, 0x01, 0x18, 0x24, 0x07, 0x01, 0x24, 0x08, 0x01, 0x30, 0x09, 0x41, 0x04, 0x1c, 0x8c, 0x23,
@@ -125,7 +125,7 @@ constexpr uint8_t kNoc[] = {
     0x18 };
 
 // PLACEHOLDER: Operational keypair serialization, must match the public key certified in the NOC.
-constexpr uint8_t kOpKey[] = { 
+constexpr uint8_t kOpKey[] = {
     0x04, 0x1c, 0x8c, 0x23, 0xc2, 0xd8, 0x52, 0x7e, 0x8c, 0xf9, 0x82, 0x64, 0xf3, 0x63, 0x5d, 0x7f,
     0x20, 0x14, 0x28, 0x36, 0x5d, 0x81, 0xc7, 0xe8, 0x2c, 0x79, 0x5b, 0x7f, 0xdb, 0x08, 0x40, 0x64,
     0x6e, 0x0c, 0xfb, 0x72, 0xcf, 0xe1, 0xb0, 0x1c, 0x73, 0x21, 0x59, 0xea, 0xd7, 0x4f, 0xdd, 0xd0,
@@ -140,13 +140,13 @@ constexpr uint8_t kFabricMetadata[] = { 0x15, 0x25, 0x00, 0xf1, 0xff, 0x2c, 0x01
 // PLACEHOLDER: FabricIndexInfo TLV (the list of in-use fabric indices)
 constexpr uint8_t kFabricIndexInfo[] = { 0x15, 0x24, 0x00, 0x02, 0x36, 0x01, 0x04, 0x01, 0x18, 0x18 };
 
-// PLACEHOLDER: ACL 0 0 
-constexpr uint8_t kAcl00[] = { 
+// PLACEHOLDER: ACL 0 0
+constexpr uint8_t kAcl00[] = {
     0x15, 0x24, 0x01, 0x05, 0x24, 0x02, 0x02, 0x36, 0x03, 0x06, 0x69, 0xb6, 0x01, 0x00, 0x18, 0x34,
     0x04, 0x18 };
 
 // PLACEHOLDER: ACL 0 1 (Allows switch to control the light)
-constexpr uint8_t kAcl01[] = { 
+constexpr uint8_t kAcl01[] = {
     0x15, 0x24, 0x01, 0x05, 0x24, 0x02, 0x02, 0x36, 0x03, 0x06, 0x69, 0xb6, 0x01, 0x00, 0x18, 0x34,
     0x04, 0x18 };
 
@@ -172,11 +172,11 @@ constexpr NodeId kTargetNodeId       = 2;
 constexpr FabricIndex kFabricIndex = 1;
 
 // Operational keypair lengths
-constexpr size_t kPubKeyLen     = Crypto::kP256_PublicKey_Length; 
+constexpr size_t kPubKeyLen     = Crypto::kP256_PublicKey_Length;
 constexpr size_t kPrivKeyLen    = Crypto::kP256_PrivateKey_Length;
 constexpr size_t kSerializedLen = kPubKeyLen + kPrivKeyLen;
 
-// PSA key id 0x4400 == opaque id 0 (PSA_KEY_ID_FOR_MATTER_MIN + 0). 
+// PSA key id 0x4400 == opaque id 0 (PSA_KEY_ID_FOR_MATTER_MIN + 0).
 constexpr psa_key_id_t kOpKeyPsaId = 0x4400U;
 
 constexpr size_t kMaxIPv6StringLength = 40;
@@ -278,30 +278,16 @@ CHIP_ERROR PreCommissioning::Init()
 {
     // If the Opkey is not found and not in the PSA storage, we abandon preloading the fabric and the thread dataset.
     ReturnLogErrorOnFailure(LoadFabric());
-  
+
     ReturnLogErrorOnFailure(LoadThread());
 
     return LoadTarget();
 }
 
-CHIP_ERROR PreCommissioning::GetTargetAddress(Transport::PeerAddress & address) const{
-    address = mTargetAddress;
-    return CHIP_NO_ERROR;
-}
-CHIP_ERROR PreCommissioning::GetTargetMrpConfig(ReliableMessageProtocolConfig & mrpConfig) const{
-    mrpConfig = mTargetMrpConfig;
-    return CHIP_NO_ERROR;
-}
-
-CHIP_ERROR PreCommissioning::GetTargetPeerId(PeerId & peerId) const
+CHIP_ERROR PreCommissioning::FindPeer(const PeerId & peerId, ThreadDirectPeer & peer) const
 {
-    peerId = mTargetPeerId;
-    return CHIP_NO_ERROR;
-}
-
-CHIP_ERROR PreCommissioning::GetTargetExtAddress(otExtAddress & extAddress) const
-{
-    extAddress = mTargetExtAddress;
+    VerifyOrReturnError(mPeer.peerId == peerId, CHIP_ERROR_NOT_FOUND);
+    peer = mPeer;
     return CHIP_NO_ERROR;
 }
 
@@ -319,7 +305,7 @@ CHIP_ERROR PreCommissioning::SetupMatterFabric()
 {
 #ifdef USE_HARDCODED_VALUES
     // TODO: Placeholder to have a working example of setting up the Matter fabric at runtime, will be use for OOB commissioning but not currently needed.
-    
+
     // Operational certificate chain. The NOC must be written before SetupOpKey()
     // runs, since the helper reads it back to cross-check the imported keypair.
     ReturnErrorOnFailure(WriteMatterKey(DefaultStorageKeyAllocator::FabricRCAC(kFabricIndex).KeyName(), ByteSpan(kRcac)));
@@ -333,11 +319,11 @@ CHIP_ERROR PreCommissioning::SetupMatterFabric()
     // Access control for the controller (otbr)
     ReturnErrorOnFailure(
         WriteMatterKey(DefaultStorageKeyAllocator::AccessControlAclEntry(kFabricIndex, 0).KeyName(), ByteSpan(kAcl00)));
-    
+
     // Access control for the switch (For the light)
     ReturnErrorOnFailure(
         WriteMatterKey(DefaultStorageKeyAllocator::AccessControlAclEntry(kFabricIndex, 1).KeyName(), ByteSpan(kAcl01)));
-        
+
     // Binding table (For the switch)
     ReturnErrorOnFailure(WriteMatterKey(DefaultStorageKeyAllocator::BindingTable().KeyName(), ByteSpan(kBindingTable)));
 
@@ -353,9 +339,9 @@ CHIP_ERROR PreCommissioning::SetupTarget()
     Inet::IPAddress addr;
     VerifyOrReturnError(Inet::IPAddress::FromString(kTargetAddress, addr), CHIP_ERROR_INVALID_ARGUMENT);
 
-    mTargetAddress = Transport::PeerAddress::UDP(addr, kTargetPort);
-    mTargetPeerId  = PeerId(kTargetCompressedFabricId, kTargetNodeId);
-    mTargetMrpConfig = { System::Clock::Milliseconds32(2000), System::Clock::Milliseconds32(2000), System::Clock::Milliseconds16(4000) };
+    mPeer.address   = Transport::PeerAddress::UDP(addr, kTargetPort);
+    mPeer.peerId    = PeerId(kTargetCompressedFabricId, kTargetNodeId);
+    mPeer.mrpConfig = kDefaultTargetMrpConfig;
 #endif // USE_HARDCODED_VALUES
     return CHIP_NO_ERROR;
 }
@@ -364,14 +350,14 @@ CHIP_ERROR PreCommissioning::LoadThread()
 {
     // This is already currently performed at boot time in sl_ot_init(), here we just need to retrieve the ext address.
     size_t outLen = 0;
-    ReturnErrorOnFailure(SilabsConfig::ReadConfigValueBin(kTargetExtendedAddress, mTargetExtAddress.m8, sizeof(otExtAddress), outLen));
+    ReturnErrorOnFailure(SilabsConfig::ReadConfigValueBin(kTargetExtendedAddress, mPeer.extAddress.m8, sizeof(otExtAddress), outLen));
     VerifyOrReturnError(outLen == sizeof(otExtAddress), CHIP_ERROR_INVALID_ARGUMENT);
     return CHIP_NO_ERROR;
 }
 
 CHIP_ERROR PreCommissioning::LoadFabric()
 {
-    // The Fabric RCAC, NOC and ICAC are already loaded in the FabricTable, here we only retrieve the operational keypair 
+    // The Fabric RCAC, NOC and ICAC are already loaded in the FabricTable, here we only retrieve the operational keypair
     // from the NVM3, verify it matches the NOC, store it in the PSA and remove the NVM3 entry.
     uint8_t serialized[kSerializedLen];
     size_t outLen = 0;
@@ -397,10 +383,10 @@ CHIP_ERROR PreCommissioning::LoadTarget()
     VerifyOrReturnError(outLen > 0 && outLen < sizeof(targetAddress), CHIP_ERROR_INVALID_ARGUMENT);
     Inet::IPAddress addr;
     VerifyOrReturnError(Inet::IPAddress::FromString(targetAddress, addr), CHIP_ERROR_INVALID_ARGUMENT);
-    
+
     uint16_t port = 0;
     ReturnErrorOnFailure(SilabsConfig::ReadConfigValue(kPairedPort, port));
-    mTargetAddress = Transport::PeerAddress::UDP(addr, port);
+    mPeer.address = Transport::PeerAddress::UDP(addr, port);
 
     uint32_t idleInterval;
     uint32_t activeInterval;
@@ -408,17 +394,17 @@ CHIP_ERROR PreCommissioning::LoadTarget()
     ReturnErrorOnFailure(SilabsConfig::ReadConfigValue(kMRPRemoteIdleInterval, idleInterval));
     ReturnErrorOnFailure(SilabsConfig::ReadConfigValue(kMRPRemoteActiveInterval, activeInterval));
     ReturnErrorOnFailure(SilabsConfig::ReadConfigValue(kMRPRemoteActiveThresholdTime, activeThresholdTime));
-    mTargetMrpConfig.mIdleRetransTimeout = System::Clock::Milliseconds32(idleInterval);
-    mTargetMrpConfig.mActiveRetransTimeout = System::Clock::Milliseconds32(activeInterval);
-    mTargetMrpConfig.mActiveThresholdTime = System::Clock::Milliseconds16(activeThresholdTime);
+    mPeer.mrpConfig.mIdleRetransTimeout = System::Clock::Milliseconds32(idleInterval);
+    mPeer.mrpConfig.mActiveRetransTimeout = System::Clock::Milliseconds32(activeInterval);
+    mPeer.mrpConfig.mActiveThresholdTime = System::Clock::Milliseconds16(activeThresholdTime);
 
     CompressedFabricId compressedFabricId;
     ReturnErrorOnFailure(SilabsConfig::ReadConfigValue(kPairedCompressedFabricId, compressedFabricId));
-    mTargetPeerId.SetCompressedFabricId(compressedFabricId);
+    mPeer.peerId.SetCompressedFabricId(compressedFabricId);
 
     NodeId nodeId;
     ReturnErrorOnFailure(SilabsConfig::ReadConfigValue(kPairedNodeId, nodeId));
-    mTargetPeerId.SetNodeId(nodeId);
+    mPeer.peerId.SetNodeId(nodeId);
     return CHIP_NO_ERROR;
 }
 } // namespace Internal

@@ -23,13 +23,34 @@
 #include <system/TimeSource.h>
 #include <transport/raw/PeerAddress.h>
 
+#if SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
+#include <openthread-core-config.h>
+#include <openthread/link.h>
+
+/// Local bound on a link attempt, in case OpenThread never reports its outcome.
+/// Must exceed OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_DURATION_MS plus the link handshake.
+#ifndef CHIP_DEVICE_CONFIG_THREAD_DIRECT_LINK_TIMEOUT_MS
+#define CHIP_DEVICE_CONFIG_THREAD_DIRECT_LINK_TIMEOUT_MS 3000
+#endif
+static_assert(CHIP_DEVICE_CONFIG_THREAD_DIRECT_LINK_TIMEOUT_MS > OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_DURATION_MS,
+              "Thread Direct link timeout must outlast the wake burst");
+#endif // SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
+
 namespace chip {
 namespace AddressResolve {
 namespace Impl {
 
-struct ResolveData;
-
 inline constexpr uint8_t kNodeLookupResultsLen = CHIP_CONFIG_MDNS_RESOLVE_LOOKUP_RESULTS;
+
+#if SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
+/// Notified on the CHIP task when the link to a peer goes down.
+class ThreadDirectLinkObserver
+{
+public:
+    virtual ~ThreadDirectLinkObserver()                        = default;
+    virtual void OnThreadDirectLinkDown(const PeerId & peerId) = 0;
+};
+#endif // SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
 
 enum class NodeLookupResult
 {
@@ -185,6 +206,16 @@ public:
     void OnOperationalNodeResolutionFailed(const PeerId & peerId, CHIP_ERROR error) override;
 
 #if SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
+    // Thread Direct link events, called on the CHIP task with the peer's extended address.
+    void OnThreadDirectLinked(const otExtAddress & extAddress);
+    void OnThreadDirectUnlinked(const otExtAddress & extAddress);
+    void OnThreadDirectLinkFailed(const otExtAddress & extAddress);
+
+    void SetThreadDirectLinkObserver(ThreadDirectLinkObserver * observer) { mLinkObserver = observer; }
+#endif // SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
+
+private:
+#if SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
     enum class TDState : uint8_t
     {
         kIdle,
@@ -192,16 +223,24 @@ public:
         kLinked,
     };
 
-    void OnThreadDirectLinked();
-    void OnThreadDirectUnlinked();
-    void OnThreadDirectLinkFailed();
+    static void OnLinkTimeout(System::Layer * layer, void * context);
+    static void OnFailHeldLookups(System::Layer * layer, void * context);
 
-    TDState GetTDState() const { return mTDState; }
+    /// Whether extAddress is the address of the peer owning the link.
+    bool IsLinkPeer(const otExtAddress & extAddress) const;
+
+    /// Ensures a link attempt is in progress or the link is up, using OpenThread to correct a stale state.
+    /// Returns an error only if a wakeup was needed and could not be sent.
+    CHIP_ERROR RequestLink(const otExtAddress & extAddress);
+    void SetLinked();
+    void SetLinkFailed(CHIP_ERROR error);
 #endif // SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
 
-private:
-    static void OnHardCodedNodeLookupResults(System::Layer * layer, void * context);
+    static void OnDeliverHeldLookups(System::Layer * layer, void * context);
     static void OnResolveTimer(System::Layer * layer, void * context) { static_cast<Resolver *>(context)->HandleTimer(); }
+
+    /// Reports to the held lookups: the stored address on CHIP_NO_ERROR, otherwise `error`.
+    void CompleteHeldLookups(CHIP_ERROR error);
 
     /// Timer on lookup node events: min and max search times.
     void HandleTimer();
@@ -223,9 +262,17 @@ private:
     Time::TimeSource<Time::Source::kSystem> mTimeSource;
     IntrusiveList<NodeLookupHandle> mActiveLookups;
 
+    /// Lookups of provisioned Thread Direct peers, holding their stored address until
+    /// the link to the peer is up. Listed handles are active, so they can be cancelled.
+    IntrusiveList<NodeLookupHandle> mHeldLookups;
+
 #if SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
-    TDState mTDState             = TDState::kIdle;
-    ResolveData * mPendingResolve = nullptr;
+    /// The Thread Direct link: a switch links to a single provisioned peer.
+    PeerId mLinkPeerId{};
+    TDState mLinkState = TDState::kIdle;
+    // Reported to the lookups still held when the link is idle; never CHIP_NO_ERROR, which would deliver them.
+    CHIP_ERROR mLinkError                    = CHIP_ERROR_NOT_CONNECTED;
+    ThreadDirectLinkObserver * mLinkObserver = nullptr;
 #endif // SL_USE_THREAD_DIRECT && OPENTHREAD_CONFIG_THREAD_DIRECT_WAKE_INITIATOR_ENABLE
 };
 

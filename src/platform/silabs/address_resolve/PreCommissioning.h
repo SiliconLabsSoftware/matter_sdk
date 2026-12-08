@@ -20,9 +20,24 @@
 #include <lib/core/PeerId.h>
 #include <messaging/ReliableMessageProtocolConfig.h>
 
+#include <openthread/link.h>
+
 namespace chip {
 namespace DeviceLayer {
 namespace Internal {
+
+// TODO: Confirm these are still the proper values
+inline constexpr ReliableMessageProtocolConfig kDefaultTargetMrpConfig{ System::Clock::Milliseconds32(2000),
+                                                                        System::Clock::Milliseconds32(2000),
+                                                                        System::Clock::Milliseconds16(4000) };
+
+struct ThreadDirectPeer
+{
+    PeerId peerId{};
+    otExtAddress extAddress{};
+    Transport::PeerAddress address{};
+    ReliableMessageProtocolConfig mrpConfig{ kDefaultTargetMrpConfig };
+};
 
 /**
  * @brief PreCommissioning class
@@ -48,10 +63,10 @@ public:
     }
 
     CHIP_ERROR Init();
-    CHIP_ERROR GetTargetAddress(Transport::PeerAddress & address) const;
-    CHIP_ERROR GetTargetMrpConfig(ReliableMessageProtocolConfig & mrpConfig) const;
-    CHIP_ERROR GetTargetPeerId(PeerId & peerId) const;
-    CHIP_ERROR GetTargetExtAddress(otExtAddress & extAddress) const;
+
+    /// Returns CHIP_ERROR_NOT_FOUND if no peer matches.
+    CHIP_ERROR FindPeer(const PeerId & peerId, ThreadDirectPeer & peer) const;
+
 private:
     // All Load or Setup functions must be called before Server::Init() to ensure the fabric is loaded before the server is started.
     // These methods will perform the writes to the NVM3, they can be recycled for OOB commissioning.
@@ -64,13 +79,7 @@ private:
     CHIP_ERROR LoadFabric();
     CHIP_ERROR LoadTarget();
 
-    Transport::PeerAddress mTargetAddress{};
-    ReliableMessageProtocolConfig mTargetMrpConfig{ System::Clock::Milliseconds32(2000),
-                                                    System::Clock::Milliseconds32(2000),
-                                                    System::Clock::Milliseconds16(4000) };
-    PeerId mTargetPeerId{};
-
-    otExtAddress mTargetExtAddress{};
+    ThreadDirectPeer mPeer;
 };
 } // namespace Internal
 } // namespace DeviceLayer
