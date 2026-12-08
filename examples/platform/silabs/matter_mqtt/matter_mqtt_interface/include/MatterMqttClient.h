@@ -72,10 +72,8 @@ private:
     static void OnConnectionStatusChange(CHIP_ERROR error, void * context);
     static void RetryConnectHandler(void * argument);
 
-    static CHIP_ERROR LoadClientConfig(chip::DeviceLayer::Silabs::Provision::CustomStorage & storage,
-                                       chip::DeviceLayer::Silabs::MqttClientConfig & config);
-    static CHIP_ERROR LoadBrokerConfig(chip::DeviceLayer::Silabs::Provision::CustomStorage & storage,
-                                       chip::DeviceLayer::Silabs::MqttBroker & broker);
+    static CHIP_ERROR LoadClientConfig(chip::DeviceLayer::Silabs::MqttClientConfig & config);
+    static CHIP_ERROR LoadBrokerConfig(chip::DeviceLayer::Silabs::MqttBroker & broker);
 
     static chip::DeviceLayer::Silabs::MqttClient sMqttClient;
     static osTimerId_t sReconnectTimer;

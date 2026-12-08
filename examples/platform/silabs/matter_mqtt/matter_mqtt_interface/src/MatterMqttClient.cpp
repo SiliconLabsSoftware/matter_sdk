@@ -80,8 +80,7 @@ CHIP_ERROR MatterMqttClient::Init()
     }
 
     MqttClientConfig config = MqttClientConfig();
-    CustomStorage customStorage;
-    ReturnErrorOnFailure(LoadClientConfig(customStorage, config), CHIP_ERROR_INTERNAL);
+    ReturnErrorOnFailure(LoadClientConfig(config), CHIP_ERROR_INTERNAL);
 
     ChipLogProgress(DeviceLayer, "MatterMqttClient: initializing client");
     return sMqttClient.Init(config, OnInitDone);
@@ -90,8 +89,7 @@ CHIP_ERROR MatterMqttClient::Init()
 CHIP_ERROR MatterMqttClient::Connect()
 {
     MqttBroker broker = MqttBroker();
-    CustomStorage customStorage;
-    ReturnErrorOnFailure(LoadBrokerConfig(customStorage, broker), CHIP_ERROR_INTERNAL);
+    ReturnErrorOnFailure(LoadBrokerConfig(broker), CHIP_ERROR_INTERNAL);
 
     ChipLogProgress(DeviceLayer, "MatterMqttClient: connecting to %s:%u", broker.brokerEndpoint,
                     static_cast<unsigned>(broker.brokerPort));
@@ -216,9 +214,9 @@ void MqttInboundDispatcher(CharSpan topic, ByteSpan payload, void * context)
 } // namespace
 #endif // SL_MATTER_ENABLE_MQTT_BRIDGE
 
-CHIP_ERROR MatterMqttClient::LoadClientConfig(CustomStorage & storage,
-                                              chip::DeviceLayer::Silabs::MqttClientConfig & config)
+CHIP_ERROR MatterMqttClient::LoadClientConfig(chip::DeviceLayer::Silabs::MqttClientConfig & config)
 {
+    CustomStorage storage;
     CHIP_ERROR err = CHIP_NO_ERROR;
     size_t size    = 0;
 
@@ -321,8 +319,9 @@ CHIP_ERROR MatterMqttClient::LoadClientConfig(CustomStorage & storage,
     return err;
 }
 
-CHIP_ERROR MatterMqttClient::LoadBrokerConfig(CustomStorage & storage, chip::DeviceLayer::Silabs::MqttBroker & broker)
+CHIP_ERROR MatterMqttClient::LoadBrokerConfig(chip::DeviceLayer::Silabs::MqttBroker & broker)
 {
+    CustomStorage storage;
     CHIP_ERROR err = CHIP_NO_ERROR;
     size_t size    = 0;
 
