@@ -49,18 +49,18 @@ public:
     static chip::DeviceLayer::Silabs::MqttClient & GetMqttClient() { return sMqttClient; }
 
 private:
-    inline static char sBrokerEndpoint[chip::DeviceLayer::Silabs::Provision::kMaxServerAddressSize] = { 0 };
+    inline static char sBrokerEndpoint[chip::DeviceLayer::Silabs::Provision::kMaxServerAddressSize + 1] = { 0 };
     inline static uint16_t sBrokerPort                                                             = 0;
 
-    inline static char sClientId[chip::DeviceLayer::Silabs::Provision::kMaxClientIdSize] = { 0 };
+    inline static char sClientId[chip::DeviceLayer::Silabs::Provision::kMaxClientIdSize + 1] = { 0 };
 
-    inline static char sUsername[chip::DeviceLayer::Silabs::Provision::kMaxMqttUsernameSize] = { 0 };
-    inline static char sPassword[chip::DeviceLayer::Silabs::Provision::kMaxMqttPasswordSize] = { 0 };
+    inline static char sUsername[chip::DeviceLayer::Silabs::Provision::kMaxMqttUsernameSize + 1] = { 0 };
+    inline static char sPassword[chip::DeviceLayer::Silabs::Provision::kMaxMqttPasswordSize + 1] = { 0 };
 
-    inline static uint8_t sCaCertificate[chip::DeviceLayer::Silabs::Provision::kMaxBinarySize] = { 0 };
+    inline static uint8_t sCaCertificate[chip::DeviceLayer::Silabs::Provision::kMaxBinarySize + 1] = { 0 };
 
-    inline static uint8_t sClientCertificate[chip::DeviceLayer::Silabs::Provision::kMaxBinarySize] = { 0 };
-    inline static uint8_t sClientKey[chip::DeviceLayer::Silabs::Provision::kMaxBinarySize]         = { 0 };
+    inline static uint8_t sClientCertificate[chip::DeviceLayer::Silabs::Provision::kMaxBinarySize + 1] = { 0 };
+    inline static uint8_t sClientKey[chip::DeviceLayer::Silabs::Provision::kMaxBinarySize + 1]         = { 0 };
 
     static CHIP_ERROR EnsureReconnectTimer();
     static void ResetReconnectState();
