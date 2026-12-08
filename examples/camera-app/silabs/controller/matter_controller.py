@@ -52,6 +52,8 @@ FEATURE_NAMES = [(FEATURE_VIDEO, "Video"), (FEATURE_AUDIO, "Audio"), (FEATURE_SN
                  (FEATURE_PRIVACY, "Privacy"), (FEATURE_SPEAKER, "Speaker"), (FEATURE_IMAGE_CONTROL, "Image control")]
 
 STREAM_USAGE_LIVE_VIEW = 3
+# Without --min-bitrate, chip-camera-controller requests 10 kbps, which the camera honors with a gray, blurred image.
+LIVE_VIEW_BIT_RATE = 2_000_000
 AUDIO_CODEC_OPUS = 0
 IMAGE_CODEC_JPEG = 0
 
@@ -352,11 +354,21 @@ class CameraController:
     async def deallocate_audio_stream(self, node: int, endpoint: int, stream_id: int) -> CommandResult:
         return await self.invoke(AVSM, "audio-stream-deallocate", str(stream_id), node, endpoint)
 
+    async def release_unused_video_streams(self, node: int, endpoint: int):
+        """Deallocates the video streams no WebRTC session uses (ReferenceCount 0), e.g. left by an earlier run.
+
+        The camera host has a single encoder: a stale stream with other parameters blocks the new allocation.
+        """
+        result = await self.read(AVSM, "allocated-video-streams", node, endpoint)
+        for stream in (result.value([]) or []) if result.ok else []:
+            if isinstance(stream, dict) and "0" in stream and int(stream.get("12", 0)) == 0:
+                await self.invoke(AVSM, "video-stream-deallocate", str(stream["0"]), node, endpoint)
+
     async def start_live_view(self, node: int, width: int, height: int, frame_rate: int,
                               audio_stream: Optional[int], info: DeviceInfo) -> CommandResult:
         """VideoStreamAllocate and WebRTC ProvideOffer by the controller. Returns before the session is up."""
         command = (f"liveview start {node} --min-res-width {width} --min-res-height {height} "
-                   f"--min-framerate {frame_rate}")
+                   f"--min-framerate {frame_rate} --min-bitrate {LIVE_VIEW_BIT_RATE}")
         if audio_stream is not None:
             command += f" --audio-stream-id {audio_stream}"
         # The camera requires these optional fields exactly when it has the matching feature.

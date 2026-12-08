@@ -531,6 +531,7 @@ class MainWindow(QMainWindow):
         for receiver in (self._video, self._audio):
             if receiver is not None:
                 receiver.reset()
+        await self._controller.release_unused_video_streams(self.node, self.endpoint)
         log_offset = self._controller.log_size()
         result = await self._controller.start_live_view(self.node, width, height, LIVE_VIEW_FRAME_RATE, audio_stream,
                                                         self._info)
