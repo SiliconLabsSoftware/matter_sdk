@@ -179,17 +179,19 @@ SECTIONS
 		__StackTop = .;
 		PROVIDE(__stack = __StackTop);			
 	} > ram
-  	.heap (COPY):
-  	{
+	.memory_manager_heap (NOLOAD) :
+	{
+		. = ALIGN(8);
 		__HeapBase = .;
 		__end__ = .;
 		end = __end__;
 		_end = __end__;
 		KEEP(*(.heap*))
+		KEEP(*(.memory_manager_heap*))
 		. = ORIGIN(ram) + LENGTH(ram);
-		__HeapLimit = .;			
-  	} > ram
- 
+		__HeapLimit = .;
+	} > ram
+
 	__heap_size = __HeapLimit - __HeapBase;
 	.udma_addr0 :
 	{
