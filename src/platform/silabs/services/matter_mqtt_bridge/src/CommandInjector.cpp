@@ -28,6 +28,8 @@
 #include <lib/support/CodeUtils.h>
 #include <lib/support/logging/CHIPLogging.h>
 
+#include <cinttypes>
+
 namespace MatterMqttBridge {
 namespace {
 
@@ -65,8 +67,8 @@ CHIP_ERROR MqttCommandInjector::Invoke(const MatterMqttTopic::ParsedCommandTopic
         if (captured.has_value() && !captured->IsSuccess())
         {
             const CHIP_ERROR err = DataModel::ActionReturnStatus(*captured).GetUnderlyingError();
-            MATTER_MQTT_LOG_ERROR("InvokeCommand failed ep=%u cmd=" ChipLogFormatMEI " err=%" CHIP_ERROR_FORMAT,
-                                  static_cast<unsigned>(command.endpoint), ChipLogValueMEI(command.commandId), err.Format());
+            MATTER_MQTT_LOG_ERROR("InvokeCommand failed ep=%" PRIu16 " cmd=" ChipLogFormatMEI " err=%" CHIP_ERROR_FORMAT,
+                                  command.endpoint, ChipLogValueMEI(command.commandId), err.Format());
             return err;
         }
         return CHIP_NO_ERROR;
@@ -74,8 +76,8 @@ CHIP_ERROR MqttCommandInjector::Invoke(const MatterMqttTopic::ParsedCommandTopic
     if (status->IsError())
     {
         const CHIP_ERROR err = status->GetUnderlyingError();
-        MATTER_MQTT_LOG_ERROR("InvokeCommand failed ep=%u cmd=" ChipLogFormatMEI " err=%" CHIP_ERROR_FORMAT,
-                              static_cast<unsigned>(command.endpoint), ChipLogValueMEI(command.commandId), err.Format());
+        MATTER_MQTT_LOG_ERROR("InvokeCommand failed ep=%" PRIu16 " cmd=" ChipLogFormatMEI " err=%" CHIP_ERROR_FORMAT,
+                              command.endpoint, ChipLogValueMEI(command.commandId), err.Format());
         return err;
     }
     return CHIP_NO_ERROR;

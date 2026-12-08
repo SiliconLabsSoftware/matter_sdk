@@ -206,7 +206,7 @@ CHIP_ERROR EnqueueReport(const chip::app::ConcreteAttributePath & path)
     const CHIP_ERROR readErr = sConfig.reader->ReadAsString(path, work.value, sizeof(work.value));
     if (readErr != CHIP_NO_ERROR)
     {
-        MATTER_MQTT_LOG_ERROR("attribute read failed ep=%u err=%" CHIP_ERROR_FORMAT, static_cast<unsigned>(path.mEndpointId),
+        MATTER_MQTT_LOG_ERROR("attribute read failed ep=%" PRIu16 " err=%" CHIP_ERROR_FORMAT, path.mEndpointId,
                               readErr.Format());
         return readErr;
     }
@@ -214,12 +214,12 @@ CHIP_ERROR EnqueueReport(const chip::app::ConcreteAttributePath & path)
     const CHIP_ERROR schedErr = sClient->ScheduleWork(ReportWorkHandler, &work, sizeof(work));
     if (schedErr != CHIP_NO_ERROR)
     {
-        MATTER_MQTT_LOG_ERROR("attribute report schedule failed ep=%u err=%" CHIP_ERROR_FORMAT,
-                              static_cast<unsigned>(path.mEndpointId), schedErr.Format());
+        MATTER_MQTT_LOG_ERROR("attribute report schedule failed ep=%" PRIu16 " err=%" CHIP_ERROR_FORMAT, path.mEndpointId,
+                              schedErr.Format());
         return schedErr;
     }
 
-    MATTER_MQTT_LOG_DETAIL("attribute report queued ep=%u attr=" ChipLogFormatMEI, static_cast<unsigned>(path.mEndpointId),
+    MATTER_MQTT_LOG_DETAIL("attribute report queued ep=%" PRIu16 " attr=" ChipLogFormatMEI, path.mEndpointId,
                            ChipLogValueMEI(path.mAttributeId));
     return CHIP_NO_ERROR;
 }
@@ -235,9 +235,8 @@ void HandleInboundCommandSlot(intptr_t arg)
     VerifyOrReturn(sConfig.injector != nullptr);
 
     const MatterMqttTopic::ParsedCommandTopic & command = slot->inbound.command;
-    MATTER_MQTT_LOG("inbound command ep=%u cluster=" ChipLogFormatMEI " cmd=" ChipLogFormatMEI,
-                    static_cast<unsigned>(command.endpoint), ChipLogValueMEI(command.clusterId),
-                    ChipLogValueMEI(command.commandId));
+    MATTER_MQTT_LOG("inbound command ep=%" PRIu16 " cluster=" ChipLogFormatMEI " cmd=" ChipLogFormatMEI, command.endpoint,
+                    ChipLogValueMEI(command.clusterId), ChipLogValueMEI(command.commandId));
 
     if (sConfig.injector->Invoke(command, slot->inbound.invokeTlv, slot->inbound.invokeTlvLen) != CHIP_NO_ERROR)
     {
@@ -391,12 +390,12 @@ void NotifyReportableAttributeChange(const chip::app::ConcreteAttributePath & pa
     DeviceMqttProfile * profile = sConfig.profile;
     VerifyOrReturn(profile != nullptr && profile->IsMqttDeviceIdKnown());
     VerifyOrReturn(profile->IsAttributeAllowed(path.mClusterId, path.mAttributeId));
-    MATTER_MQTT_LOG_DETAIL("attribute change ep=%u attr=" ChipLogFormatMEI, static_cast<unsigned>(path.mEndpointId),
+    MATTER_MQTT_LOG_DETAIL("attribute change ep=%" PRIu16 " attr=" ChipLogFormatMEI, path.mEndpointId,
                            ChipLogValueMEI(path.mAttributeId));
     if (EnqueueReport(path) != CHIP_NO_ERROR)
     {
-        MATTER_MQTT_LOG_ERROR("attribute change report dropped ep=%u attr=" ChipLogFormatMEI,
-                              static_cast<unsigned>(path.mEndpointId), ChipLogValueMEI(path.mAttributeId));
+        MATTER_MQTT_LOG_ERROR("attribute change report dropped ep=%" PRIu16 " attr=" ChipLogFormatMEI, path.mEndpointId,
+                              ChipLogValueMEI(path.mAttributeId));
     }
 }
 

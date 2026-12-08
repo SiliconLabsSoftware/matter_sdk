@@ -274,8 +274,8 @@ CHIP_ERROR EmberMqttAttributeValueReader::ReadAsString(const chip::app::Concrete
     const CHIP_ERROR err = ReadViaEmberAsString(path, out, outLen);
     if (err != CHIP_NO_ERROR)
     {
-        MATTER_MQTT_LOG_DETAIL("attribute read failed ep=%u attr=" ChipLogFormatMEI " err=%" CHIP_ERROR_FORMAT,
-                               static_cast<unsigned>(path.mEndpointId), ChipLogValueMEI(path.mAttributeId), err.Format());
+        MATTER_MQTT_LOG_DETAIL("attribute read failed ep=%" PRIu16 " attr=" ChipLogFormatMEI " err=%" CHIP_ERROR_FORMAT,
+                               path.mEndpointId, ChipLogValueMEI(path.mAttributeId), err.Format());
     }
     return err;
 }
@@ -284,6 +284,8 @@ CHIP_ERROR PlatformMqttCommandInjector::EncodeInvokeTlv(chip::ClusterId clusterI
                                                         const MatterMqttCodecTypes::ArgsView * args,
                                                         uint8_t * tlvBuffer, size_t tlvBufferSize, size_t & tlvLen) const
 {
+    VerifyOrReturnError(tlvBuffer != nullptr && tlvBufferSize > 0, CHIP_ERROR_INVALID_ARGUMENT);
+
     TLVWriter writer;
     writer.Init(tlvBuffer, tlvBufferSize);
     ReturnErrorOnFailure(EncodeInvokePayload(clusterId, commandId, args, writer));
