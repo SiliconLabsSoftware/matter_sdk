@@ -262,7 +262,7 @@ CHIP_ERROR WiFiManager::Connect(const ByteSpan & ssid, const ByteSpan & credenti
     ChipLogDetail(DeviceLayer, "Connecting to WiFi network: %s", NullTerminated(ssid).c_str());
 
     AbortConnectionRecovery();
-    mApplicationDisconnectRequested = false;
+    mAutoRetry = true;
 
     mHandling = handling;
 
@@ -282,28 +282,23 @@ CHIP_ERROR WiFiManager::Connect(const ByteSpan & ssid, const ByteSpan & credenti
 CHIP_ERROR WiFiManager::Disconnect()
 {
     AbortConnectionRecovery();
-    mApplicationDisconnectRequested = true;
-    int status                      = net_mgmt(NET_REQUEST_WIFI_DISCONNECT, mNetIf, NULL, 0);
+    // Explicit disconnect always disarms join retries, including when already down (-EALREADY).
+    mAutoRetry = false;
+    int status = net_mgmt(NET_REQUEST_WIFI_DISCONNECT, mNetIf, NULL, 0);
 
-    if (status)
-    {
-        mApplicationDisconnectRequested = false;
-        if (status == -EALREADY)
-        {
-            ChipLogDetail(DeviceLayer, "Already disconnected");
-        }
-        else
-        {
-            ChipLogDetail(DeviceLayer, "Disconnect request failed");
-            return CHIP_ERROR_INTERNAL;
-        }
-    }
-    else
+    if (status == 0)
     {
         ChipLogDetail(DeviceLayer, "Disconnect requested");
+        return CHIP_NO_ERROR;
+    }
+    if (status == -EALREADY)
+    {
+        ChipLogDetail(DeviceLayer, "Already disconnected");
+        return CHIP_NO_ERROR;
     }
 
-    return CHIP_NO_ERROR;
+    ChipLogDetail(DeviceLayer, "Disconnect request failed");
+    return CHIP_ERROR_INTERNAL;
 }
 
 CHIP_ERROR WiFiManager::GetWiFiInfo(WiFiInfo & info) const
@@ -527,19 +522,8 @@ void WiFiManager::ConnectHandler(Platform::UniquePtr<uint8_t> data, size_t lengt
                 delegate->OnAssociationFailureDetected(associationFailureCause, reason);
             }
 
-            // Wrong password is permanent. Other join failures retry with exponential backoff
-            if (connStatus == WIFI_STATUS_CONN_WRONG_PASSWORD)
-            {
-                Instance().AbortConnectionRecovery();
-                if (Instance().mHandling.mOnConnectionDone)
-                {
-                    Instance().mHandling.mOnConnectionDone(connStatus);
-                }
-            }
-            else
-            {
-                Instance().ScheduleJoinRetry();
-            }
+            // Retry until NetworkCommissioning/app calls Disconnect() (or join succeeds).
+            Instance().ScheduleJoinRetry();
         }
         else // The connection has been established successfully.
         {
@@ -674,7 +658,7 @@ void WiFiManager::PostConnectivityStatusChange(ConnectivityChange changeType)
 
 void WiFiManager::ScheduleJoinRetry()
 {
-    VerifyOrReturn(mWantedNetwork.IsConfigured() && !mApplicationDisconnectRequested);
+    VerifyOrReturn(mWantedNetwork.IsConfigured() && mAutoRetry);
 
     auto currentTimeout = CalculateNextRecoveryTime();
     ChipLogProgress(DeviceLayer, "Join failed; retrying in %u ms", currentTimeout.count());
@@ -689,7 +673,7 @@ void WiFiManager::ScheduleJoinRetry()
 void WiFiManager::Recover(System::Layer *, void *)
 {
     // Prevent scheduling recovery if we are already connected to the network.
-    if (Instance().mWiFiState == WIFI_STATE_COMPLETED || Instance().mApplicationDisconnectRequested)
+    if (Instance().mWiFiState == WIFI_STATE_COMPLETED || !Instance().mAutoRetry)
     {
         Instance().AbortConnectionRecovery();
         return;

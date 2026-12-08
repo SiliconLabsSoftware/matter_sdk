@@ -231,7 +231,8 @@ private:
     static void SendRouterSolicitation(System::Layer * layer, void * param);
     static void IPv6AddressChangeHandler(const void * data);
 
-    // On join failure, re-scan/re-connect mWantedNetwork with exponential backoff.
+    // On join failure, re-scan/re-connect mWantedNetwork with exponential backoff until
+    // Disconnect()/ClearConnectionTarget() clears mAutoRetry.
     static void Recover(System::Layer * layer, void * param);
     void ScheduleJoinRetry();
     void ResetRecoveryTime();
@@ -254,7 +255,8 @@ private:
     bool mSsidFound{ false };
     uint32_t mConnectionRecoveryCounter{ 0 };
     uint32_t mConnectionRecoveryTimeMs{ kConnectionRecoveryMinIntervalMs };
-    bool mApplicationDisconnectRequested{ false };
+    // Join-fail retries stay armed until NetworkCommissioning (or app) calls Disconnect().
+    bool mAutoRetry{ true };
     uint16_t mLastDisconnectedReason;
 
     static const Map<wifi_iface_state, StationStatus, 10> sStatusMap;
