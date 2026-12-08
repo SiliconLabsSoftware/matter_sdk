@@ -106,7 +106,6 @@ CHIP_ERROR ZephyrWifiDriver::Init(NetworkStatusChangeCallback * networkStatusCha
 
     if (mStagingNetwork.IsConfigured())
     {
-        WiFiManager::Instance().SetConnectionRecoveryAllowed(true);
         WiFiManager::ConnectionHandling handling{ [](const wifi_conn_status & connStatus) {
                                                      Instance().OnNetworkConnStatusChanged(connStatus);
                                                  },
@@ -166,7 +165,6 @@ CHIP_ERROR ZephyrWifiDriver::CommitConfiguration()
     ReturnErrorOnFailure(KeyValueStoreMgr().Put(kPassKey, mStagingNetwork.pass, mStagingNetwork.passLen));
     ReturnErrorOnFailure(KeyValueStoreMgr().Put(kSsidKey, mStagingNetwork.ssid, mStagingNetwork.ssidLen));
 
-    WiFiManager::Instance().SetConnectionRecoveryAllowed(true);
     return CHIP_NO_ERROR;
 }
 
@@ -174,17 +172,21 @@ CHIP_ERROR ZephyrWifiDriver::RevertConfiguration()
 {
     LoadFromStorage();
 
+    // Drop any in-flight ConnectNetwork callback; commissioning is being rolled back.
+    mpConnectCallback = nullptr;
+
     if (!mStagingNetwork.IsConfigured())
     {
-        WiFiManager::Instance().ResetConnectionTarget();
+        // No committed credentials: stop Silabs-style join retries for the staging network.
+        WiFiManager::Instance().ClearConnectionTarget();
         return CHIP_NO_ERROR;
     }
 
     if (WiFiManager::StationStatus::CONNECTING <= WiFiManager::Instance().GetStationStatus())
     {
         WiFiManager::WiFiInfo wifiInfo;
-        ReturnErrorOnFailure(WiFiManager::Instance().GetWiFiInfo(wifiInfo));
-        if (mStagingNetwork.GetSsidSpan().data_equal(ByteSpan(wifiInfo.mSsid, wifiInfo.mSsidLen)))
+        if (WiFiManager::Instance().GetWiFiInfo(wifiInfo) == CHIP_NO_ERROR &&
+            mStagingNetwork.GetSsidSpan().data_equal(ByteSpan(wifiInfo.mSsid, wifiInfo.mSsidLen)))
         {
             // we are already connected to this network, so return prematurely
             return CHIP_NO_ERROR;
@@ -193,15 +195,11 @@ CHIP_ERROR ZephyrWifiDriver::RevertConfiguration()
         TEMPORARY_RETURN_IGNORED WiFiManager::Instance().Disconnect();
     }
 
-    WiFiManager::Instance().SetConnectionRecoveryAllowed(true);
     WiFiManager::ConnectionHandling handling{ [](const wifi_conn_status & connStatus) {
                                                  Instance().OnNetworkConnStatusChanged(connStatus);
                                              },
                                               System::Clock::Seconds32{ kWiFiConnectNetworkTimeoutSeconds } };
-    ReturnErrorOnFailure(
-        WiFiManager::Instance().Connect(mStagingNetwork.GetSsidSpan(), mStagingNetwork.GetPassSpan(), handling));
-
-    return CHIP_NO_ERROR;
+    return WiFiManager::Instance().Connect(mStagingNetwork.GetSsidSpan(), mStagingNetwork.GetPassSpan(), handling);
 }
 
 Status ZephyrWifiDriver::AddOrUpdateNetwork(ByteSpan ssid, ByteSpan credentials, MutableCharSpan & outDebugText,
@@ -262,7 +260,6 @@ void ZephyrWifiDriver::ConnectNetwork(ByteSpan networkId, ConnectCallback * call
     VerifyOrExit(WiFiManager::StationStatus::CONNECTING != stationStatus, status = Status::kOtherConnectionFailure);
     VerifyOrExit(networkId.data_equal(mStagingNetwork.GetSsidSpan()), status = Status::kNetworkIDNotFound);
 
-    WiFiManager::Instance().SetConnectionRecoveryAllowed(false);
     TEMPORARY_RETURN_IGNORED WiFiManager::Instance().Connect(mStagingNetwork.GetSsidSpan(), mStagingNetwork.GetPassSpan(),
                                                              handling);
 

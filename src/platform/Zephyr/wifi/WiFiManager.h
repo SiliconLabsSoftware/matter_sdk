@@ -173,10 +173,9 @@ public:
     static constexpr uint16_t kRouterSolicitationIntervalMs        = 4000;
     static constexpr uint16_t kMaxInitialRouterSolicitationDelayMs = 1000;
     static constexpr uint8_t kRouterSolicitationMaxCount           = 3;
-    static constexpr uint32_t kConnectionRecoveryMinIntervalMs     = CONFIG_CHIP_WIFI_CONNECTION_RECOVERY_MINIMUM_INTERVAL;
-    static constexpr uint32_t kConnectionRecoveryMaxIntervalMs     = CONFIG_CHIP_WIFI_CONNECTION_RECOVERY_MAXIMUM_INTERVAL;
-    static constexpr uint32_t kConnectionRecoveryJitterMs          = CONFIG_CHIP_WIFI_CONNECTION_RECOVERY_JITTER;
-    static constexpr uint32_t kConnectionRecoveryMaxRetries        = CONFIG_CHIP_WIFI_CONNECTION_RECOVERY_MAX_RETRIES_NUMBER;
+    static constexpr uint32_t kConnectionRecoveryMinIntervalMs = CONFIG_CHIP_WIFI_CONNECTION_RECOVERY_MINIMUM_INTERVAL;
+    static constexpr uint32_t kConnectionRecoveryMaxIntervalMs = CONFIG_CHIP_WIFI_CONNECTION_RECOVERY_MAXIMUM_INTERVAL;
+    static constexpr uint32_t kConnectionRecoveryMaxRetries    = CONFIG_CHIP_WIFI_CONNECTION_RECOVERY_MAX_RETRIES_NUMBER;
 
     CHIP_ERROR Init();
     CHIP_ERROR Scan(const ByteSpan & ssid, ScanResultCallback resultCallback, ScanDoneCallback doneCallback,
@@ -189,9 +188,8 @@ public:
     const WiFiNetwork & GetWantedNetwork() const { return mWantedNetwork; }
     CHIP_ERROR GetNetworkStatistics(NetworkStatistics & stats) const;
     void AbortConnectionRecovery();
-    // Drop mWantedNetwork, stop recovery timers, and block further auto-recovery attempts.
-    void ResetConnectionTarget();
-    void SetConnectionRecoveryAllowed(bool allowed) { mConnectionRecoveryAllowed = allowed; }
+    // Stop join retries and drop the current join target (used on failsafe revert).
+    void ClearConnectionTarget();
     CHIP_ERROR SetLowPowerMode(bool onoff);
     void SetLastDisconnectReason(uint16_t reason);
     uint16_t GetLastDisconnectReason();
@@ -233,19 +231,9 @@ private:
     static void SendRouterSolicitation(System::Layer * layer, void * param);
     static void IPv6AddressChangeHandler(const void * data);
 
-    // Connection Recovery feature
-    // Re-scan and re-connect to mWantedNetwork after SSID-not-found, connect/join failure (not wrong
-    // password), unexpected disconnect while associated, or a provisioned reboot connect.
-    // Auto-recovery runs only when mConnectionRecoveryAllowed is set (committed credentials via
-    // ZephyrWifiDriver). Attempts use an increasing interval.
-    // The connection recovery interval starts from kConnectionRecoveryMinIntervalMs and is doubled
-    // with each occurrence until reaching kConnectionRecoveryMaxIntervalMs.
-    // When the connection recovery interval reaches the maximum value the randomized kConnectionRecoveryJitterMs
-    // from the range [-jitter, +jitter] is added to the value to avoid the periodicity.
-    // To avoid frequent recovery attempts when the signal to an access point is poor quality
-    // The connection recovery interval will be cleared after the defined delay in kConnectionRecoveryDelayToReset.
+    // On join failure, re-scan/re-connect mWantedNetwork with exponential backoff.
     static void Recover(System::Layer * layer, void * param);
-    void ScheduleConnectionRecovery();
+    void ScheduleJoinRetry();
     void ResetRecoveryTime();
     System::Clock::Milliseconds32 CalculateNextRecoveryTime();
 
@@ -267,12 +255,6 @@ private:
     uint32_t mConnectionRecoveryCounter{ 0 };
     uint32_t mConnectionRecoveryTimeMs{ kConnectionRecoveryMinIntervalMs };
     bool mApplicationDisconnectRequested{ false };
-    // Set by Disconnect(); cleared by Connect(). Survives deferred ConnectHandler work after app disconnect.
-    bool mJoinFailureRecoverySuppressed{ false };
-    // True while a commissioner-driven scan owns mScanResultCallback / mScanDoneCallback.
-    bool mExternalScanInProgress{ false };
-    // Auto-recovery applies only to committed credentials (see ZephyrWifiDriver).
-    bool mConnectionRecoveryAllowed{ false };
     uint16_t mLastDisconnectedReason;
 
     static const Map<wifi_iface_state, StationStatus, 10> sStatusMap;
