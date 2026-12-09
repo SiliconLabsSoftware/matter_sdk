@@ -195,7 +195,7 @@ void SlWiFiDriver::UpdateNetworkingStatus()
     ChipLogDetail(NetworkProvisioning, "UpdateNetworkingStatus: commissioningError: 0x%02X",
                   static_cast<uint8_t>(commissioningError));
 
-    mpStatusChangeCallback->OnNetworkingStatusChange(commissioningError, MakeOptional(networkId), 
+    mpStatusChangeCallback->OnNetworkingStatusChange(commissioningError, MakeOptional(networkId),
                                                 isStationConnected ? NullOptional : MakeOptional(static_cast<int32_t>(SL_STATUS_FAIL)));
 }
 
