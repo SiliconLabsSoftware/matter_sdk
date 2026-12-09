@@ -73,7 +73,7 @@ source_set("storage") {
   if (sl_use_provision_channel) {
     sources += [ "ProvisionChannel.h" ]
 
-    if (use_provision_flash_storage) {
+    if (use_provision_flash_storage && enable_matter_aws) {
       sources += [
         "${impl_folder}/ProvisionStorageCustom.cpp",
         "${impl_folder}/ProvisionStorageCustom.h",
