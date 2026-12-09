@@ -594,17 +594,19 @@ void WifiInterfaceImpl::ProcessEvent(WifiPlatformEvent event)
 
     case WifiPlatformEvent::kStationDisconnect: {
         ChipLogDetail(DeviceLayer, "WifiPlatformEvent::kStationDisconnect");
-        TriggerPlatformWifiDisconnection();
-        ClearWifiDisconnectedState();
+        sl_status_t status = TriggerPlatformWifiDisconnection();
+        if (status == SL_STATUS_OK) {
+            ClearWifiDisconnectedState();
 #if CHIP_CONFIG_ENABLE_ICD_SERVER
-        // Re-apply sleep policy now that the STA is down; commands issued during the disconnect are flushed.
-        CHIP_ERROR err =
-            WifiSleepManager::GetInstance().VerifyAndTransitionToLowPowerMode(WifiSleepManager::PowerEvent::kGenericEvent);
-        if (err != CHIP_NO_ERROR)
-        {
-            ChipLogError(DeviceLayer, "Disconnect sleep transition failed: %" CHIP_ERROR_FORMAT, err.Format());
-        }
+            // Re-apply sleep policy now that the STA is down; commands issued during the disconnect are flushed.
+            CHIP_ERROR err =
+                WifiSleepManager::GetInstance().VerifyAndTransitionToLowPowerMode(WifiSleepManager::PowerEvent::kGenericEvent);
+            if (err != CHIP_NO_ERROR)
+            {
+                ChipLogError(DeviceLayer, "Disconnect sleep transition failed: %" CHIP_ERROR_FORMAT, err.Format());
+            }
 #endif // CHIP_CONFIG_ENABLE_ICD_SERVER
+        }
     }
     break;
 
