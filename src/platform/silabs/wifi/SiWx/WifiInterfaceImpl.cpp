@@ -698,6 +698,7 @@ sl_status_t WifiInterfaceImpl::JoinWifiNetwork(void)
 
     wfx_rsi.dev_state.Clear(WifiInterface::WifiState::kStationConnecting).Clear(WifiInterface::WifiState::kStationConnected);
     mLastDisconnectionReason = status;
+    ClearLitSleepDisconnect();
     WifiInterface::NotifyDisconnection(status);
 
 #if CHIP_CONFIG_ENABLE_ICD_SERVER
@@ -741,6 +742,7 @@ sl_status_t WifiInterfaceImpl::JoinCallback(sl_wifi_event_t event, char * result
 
         WifiInterfaceImpl & self      = WifiInterfaceImpl::GetInstance();
         self.mLastDisconnectionReason = status;
+        self.ClearLitSleepDisconnect();
         self.NotifyDisconnection(status);
     }
 
@@ -895,7 +897,11 @@ CHIP_ERROR WifiInterfaceImpl::ConfigureLITConnect()
     VerifyOrReturnError(!IsStationConnected(), CHIP_NO_ERROR);
 
     CHIP_ERROR err = ConnectToAccessPoint();
-    VerifyOrReturnError(err == CHIP_NO_ERROR || err == CHIP_ERROR_IN_PROGRESS, err);
+    if (err != CHIP_NO_ERROR && err != CHIP_ERROR_IN_PROGRESS)
+    {
+        ClearLitSleepDisconnect();
+        return err;
+    }
 
     return CHIP_NO_ERROR;
 }
