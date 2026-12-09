@@ -1,5 +1,5 @@
 /***************************************************************************//**
- * GCC/CMake Linker script for Silicon Labs devices
+ * LLVM LLD Linker script for Silicon Labs devices
  *******************************************************************************
  * # License
  * <b>Copyright 2020 Silicon Laboratories Inc. www.silabs.com</b>
