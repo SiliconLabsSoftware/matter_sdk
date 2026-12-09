@@ -444,7 +444,11 @@ private:
     }
 
     Transport::SecureSession * GetSession() const;
-    SubjectDescriptor GetSubjectDescriptor() const { return GetSession()->GetSubjectDescriptor(); }
+    SubjectDescriptor GetSubjectDescriptor() const
+    {
+        auto session = GetSession();
+        return session == nullptr ? SubjectDescriptor() : session->GetSubjectDescriptor();
+    }
     bool AllowsLargePayload() const { return GetSession()->AllowsLargePayload(); }
 
     auto GetTransactionStartGeneration() const { return mTransactionStartGeneration; }
