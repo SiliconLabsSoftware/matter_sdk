@@ -30,22 +30,22 @@ namespace DeviceLayer {
 namespace Silabs {
 namespace Provision {
 
-// HTTPS OTA Configuration (custom IDs 0x0002..0x0005)
-constexpr uint16_t kHttpsRootCa   = Parameters::ID::kMinCustomId + 1; // 0x0002
-constexpr uint16_t kHttpsOtaUrl   = Parameters::ID::kMinCustomId + 2;
-constexpr uint16_t kHttpsUsername = Parameters::ID::kMinCustomId + 3;
-constexpr uint16_t kHttpsPassword = Parameters::ID::kMinCustomId + 4;
+// HTTPS OTA Configuration (Silabs custom IDs, counted down from kMaxCustomId)
+constexpr uint16_t kHttpsRootCa   = Parameters::ID::kMaxCustomId - 1; // 0xFFFE
+constexpr uint16_t kHttpsOtaUrl   = Parameters::ID::kMaxCustomId - 2;
+constexpr uint16_t kHttpsUsername = Parameters::ID::kMaxCustomId - 3;
+constexpr uint16_t kHttpsPassword = Parameters::ID::kMaxCustomId - 4;
 
-// MQTT Configuration (custom IDs 0x0011..0x0019)
-constexpr uint16_t kMqttTlsEnabled    = Parameters::ID::kMinCustomId + 16; // 0x0011
-constexpr uint16_t kMqttRootCa        = Parameters::ID::kMinCustomId + 17;
-constexpr uint16_t kMqttClientKey     = Parameters::ID::kMinCustomId + 18;
-constexpr uint16_t kMqttClientCert    = Parameters::ID::kMinCustomId + 19;
-constexpr uint16_t kMqttServerAddress = Parameters::ID::kMinCustomId + 20;
-constexpr uint16_t kMqttServerPort    = Parameters::ID::kMinCustomId + 21;
-constexpr uint16_t kMqttClientId      = Parameters::ID::kMinCustomId + 22;
-constexpr uint16_t kMqttUsername      = Parameters::ID::kMinCustomId + 23;
-constexpr uint16_t kMqttPassword      = Parameters::ID::kMinCustomId + 24;
+// MQTT Configuration (Silabs custom IDs, counted down from kMaxCustomId)
+constexpr uint16_t kMqttTlsEnabled    = Parameters::ID::kMaxCustomId - 16; // 0xFFEF
+constexpr uint16_t kMqttRootCa        = Parameters::ID::kMaxCustomId - 17;
+constexpr uint16_t kMqttClientKey     = Parameters::ID::kMaxCustomId - 18;
+constexpr uint16_t kMqttClientCert    = Parameters::ID::kMaxCustomId - 19;
+constexpr uint16_t kMqttServerAddress = Parameters::ID::kMaxCustomId - 20;
+constexpr uint16_t kMqttServerPort    = Parameters::ID::kMaxCustomId - 21;
+constexpr uint16_t kMqttClientId      = Parameters::ID::kMaxCustomId - 22;
+constexpr uint16_t kMqttUsername      = Parameters::ID::kMaxCustomId - 23;
+constexpr uint16_t kMqttPassword      = Parameters::ID::kMaxCustomId - 24;
 
 // Flash binary encode buffer holds at most 2048 payload bytes.
 constexpr size_t kMaxBinarySize        = 2048;
