@@ -185,12 +185,10 @@ CHIP_ERROR ZephyrWifiDriver::RevertConfiguration()
     if (WiFiManager::StationStatus::CONNECTING <= WiFiManager::Instance().GetStationStatus())
     {
         WiFiManager::WiFiInfo wifiInfo;
-        if (WiFiManager::Instance().GetWiFiInfo(wifiInfo) == CHIP_NO_ERROR &&
-            mStagingNetwork.GetSsidSpan().data_equal(ByteSpan(wifiInfo.mSsid, wifiInfo.mSsidLen)))
-        {
-            // we are already connected to this network, so return prematurely
-            return CHIP_NO_ERROR;
-        }
+        ReturnErrorOnFailure(WiFiManager::Instance().GetWiFiInfo(wifiInfo));
+        // Already on the committed network — nothing to revert.
+        VerifyOrReturnError(!mStagingNetwork.GetSsidSpan().data_equal(ByteSpan(wifiInfo.mSsid, wifiInfo.mSsidLen)),
+                            CHIP_NO_ERROR);
 
         TEMPORARY_RETURN_IGNORED WiFiManager::Instance().Disconnect();
     }
