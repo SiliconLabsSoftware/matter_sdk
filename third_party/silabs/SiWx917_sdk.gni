@@ -157,6 +157,7 @@ template("siwx917_sdk") {
       "${efr32_sdk_root}/boards/hardware/driver/memlcd/src/ls013b7dh03",
       "${efr32_sdk_root}/platform_core/platform/service/sl_main/inc",
       "${efr32_sdk_root}/platform_core/platform/service/sl_main/src",
+
       # Platform sleeptimer headers (with SL_CODE_CLASSIFY) must precede wifi_sdk's
       # sli_sleeptimer_hal.h copy, which lacks classification attributes.
       "${efr32_sdk_root}/platform_core/platform/service/sleeptimer/inc",
@@ -317,6 +318,7 @@ template("siwx917_sdk") {
       "TIMER_ROMDRIVER_PRESENT=1",
       "UDMA_ROMDRIVER_PRESENT=1",
       "PLL_ROMDRIVER_PRESENT=1",
+
       # Enable classified *timecritical* sections into text_ram (WC/SLC model).
       # GCC_USE_USED: keep sections under LTO + trigger startup copy_functions_to_ram().
       "SLI_CODE_CLASSIFICATION_GCC_USE_USED=1",
@@ -880,8 +882,8 @@ template("siwx917_sdk") {
       "${efr32_sdk_root}/freertos/kernel/croutine.c",
       "${efr32_sdk_root}/freertos/kernel/event_groups.c",
       "${efr32_sdk_root}/freertos/kernel/list.c",
-      "${efr32_sdk_root}/freertos/kernel/portable/SiliconLabs/SiWx91X/port.c",
       "${efr32_sdk_root}/freertos/kernel/portable/MemMang/heap_3.c",
+      "${efr32_sdk_root}/freertos/kernel/portable/SiliconLabs/SiWx91X/port.c",
       "${efr32_sdk_root}/freertos/kernel/queue.c",
       "${efr32_sdk_root}/freertos/kernel/stream_buffer.c",
       "${efr32_sdk_root}/freertos/kernel/tasks.c",
