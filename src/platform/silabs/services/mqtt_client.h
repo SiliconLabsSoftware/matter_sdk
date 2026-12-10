@@ -160,7 +160,8 @@ class MqttClient : public MatterService
 {
 public:
     /**
-     * Max bytes copied per @ref ScheduleWork item (sized for Matter MQTT bridge ReportWork; see static_assert in MatterMqttBridge.h).
+     * Max bytes copied per @ref ScheduleWork item (sized for Matter MQTT bridge ReportWork; see static_assert in
+     * MatterMqttBridge.h).
      */
     static constexpr size_t kWorkDataSize = 32;
 
@@ -205,6 +206,16 @@ public:
     bool IsBusy() const;
     bool IsInitialized() const { return mInitialized; }
     bool IsConnected() const { return mConnected; }
+
+    /**
+     * @brief Set handler for MQTT connection status.
+     *
+     * @p callback is called when the MQTT connection status changes, either on success or failure. The callback is called on the
+     * MqttClient service thread as part of autoyielding.
+     * @p context is the context passed to the callback.
+     */
+    using ConnectionStatusCallback = void (*)(CHIP_ERROR error, void * context);
+    void SetConnectionStatusCallback(ConnectionStatusCallback callback, void * context = nullptr);
 
     /**
      * @brief Set handler for subscribed publishes. Safe to call before Connect.
@@ -300,7 +311,7 @@ private:
         uint32_t yieldTimeoutMs        = 0;
         MqttWorkFn workFn              = nullptr;
         uint8_t workData[kWorkDataSize];
-        size_t workDataLen             = 0;
+        size_t workDataLen = 0;
     };
 
     static void ServiceThread(void * arg);
@@ -346,6 +357,9 @@ private:
 
     bool mInitialized = false;
     bool mConnected   = false;
+
+    ConnectionStatusCallback mConnectionStatusCallback = nullptr;
+    void * mConnectionStatusCallbackContext            = nullptr;
 
     MqttSubscriptionCallback mMessageCallback = nullptr;
     void * mMessageCallbackContext            = nullptr;
