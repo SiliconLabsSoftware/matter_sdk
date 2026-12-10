@@ -175,6 +175,7 @@ public:
     static constexpr uint8_t kRouterSolicitationMaxCount           = 3;
     static constexpr uint32_t kConnectionRecoveryMinIntervalMs     = CONFIG_CHIP_WIFI_CONNECTION_RECOVERY_MINIMUM_INTERVAL;
     static constexpr uint32_t kConnectionRecoveryMaxIntervalMs     = CONFIG_CHIP_WIFI_CONNECTION_RECOVERY_MAXIMUM_INTERVAL;
+    static constexpr uint32_t kConnectionRecoveryJitterMs          = CONFIG_CHIP_WIFI_CONNECTION_RECOVERY_JITTER;
     static constexpr uint32_t kConnectionRecoveryMaxRetries        = CONFIG_CHIP_WIFI_CONNECTION_RECOVERY_MAX_RETRIES_NUMBER;
 
     CHIP_ERROR Init();
@@ -233,6 +234,9 @@ private:
 
     // On join failure, re-scan/re-connect mWantedNetwork with exponential backoff until
     // Disconnect()/ClearConnectionTarget() clears mAutoRetry.
+    // Interval starts at kConnectionRecoveryMinIntervalMs and doubles until
+    // kConnectionRecoveryMaxIntervalMs; thereafter each wait is max ± jitter
+    // (kConnectionRecoveryJitterMs) to avoid synchronized retries across devices.
     static void Recover(System::Layer * layer, void * param);
     void ScheduleJoinRetry();
     void ResetRecoveryTime();

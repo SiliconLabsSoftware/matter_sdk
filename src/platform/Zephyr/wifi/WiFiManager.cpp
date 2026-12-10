@@ -617,6 +617,9 @@ void WiFiManager::DisconnectHandler(Platform::UniquePtr<uint8_t> data, size_t le
         }
     });
 
+    // Retry unexpected drops until NetworkCommissioning/app calls Disconnect() (mAutoRetry=false).
+    Instance().ScheduleJoinRetry();
+
     if (CHIP_NO_ERROR == err)
     {
         // the ownership has been transferred to the worker thread - release the buffer
@@ -714,15 +717,20 @@ void WiFiManager::ClearConnectionTarget()
 
 System::Clock::Milliseconds32 WiFiManager::CalculateNextRecoveryTime()
 {
-    const uint32_t currentTimeout = mConnectionRecoveryTimeMs;
-    if (mConnectionRecoveryTimeMs < kConnectionRecoveryMaxIntervalMs)
+    if (mConnectionRecoveryTimeMs > kConnectionRecoveryMaxIntervalMs)
     {
-        mConnectionRecoveryTimeMs = mConnectionRecoveryTimeMs * 2;
-        if (mConnectionRecoveryTimeMs > kConnectionRecoveryMaxIntervalMs)
-        {
-            mConnectionRecoveryTimeMs = kConnectionRecoveryMaxIntervalMs;
-        }
+        // Randomize waits at the max interval so many devices recovering together
+        // (e.g. after an AP outage) do not all re-scan/re-join on the same tick.
+        const int32_t jitter =
+            static_cast<int32_t>(chip::Crypto::GetRandU32() % (2 * kConnectionRecoveryJitterMs + 1)) -
+            static_cast<int32_t>(kConnectionRecoveryJitterMs);
+        mConnectionRecoveryTimeMs =
+            static_cast<uint32_t>(static_cast<int32_t>(kConnectionRecoveryMaxIntervalMs) + jitter);
+        return System::Clock::Milliseconds32(mConnectionRecoveryTimeMs);
     }
+
+    const uint32_t currentTimeout = mConnectionRecoveryTimeMs;
+    mConnectionRecoveryTimeMs     = mConnectionRecoveryTimeMs * 2;
     return System::Clock::Milliseconds32(currentTimeout);
 }
 
