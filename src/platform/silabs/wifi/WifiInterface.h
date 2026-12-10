@@ -240,6 +240,16 @@ public:
     virtual void TriggerDisconnection() = 0;
 
     /**
+     * @brief Deinitializes the Wi-Fi client interface.
+     *
+     * The implementation runs sl_net_deinit on the Wi-Fi task and returns its status.
+     * The caller blocks until that task finishes.
+     *
+     * @return CHIP_ERROR CHIP_NO_ERROR on success, otherwise the sl_status 
+     */
+    virtual CHIP_ERROR Deinit() = 0;
+
+    /**
      * @brief Gets the connected access point information.
      *        See @NetworkCommissioning::WiFiScanResponse for the information that is returned by the function.
      *

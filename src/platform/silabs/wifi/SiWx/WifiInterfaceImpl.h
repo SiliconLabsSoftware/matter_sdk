@@ -39,6 +39,7 @@ public:
         kConnectionComplete = 7, /* This combines the DHCP and Notify */
         kStationDhcpDone    = 8,
         kStationDhcpPoll    = 9,
+        kDeinit             = 10,
     };
 
     static WifiInterfaceImpl & GetInstance() { return mInstance; }
@@ -59,6 +60,7 @@ public:
     bool IsStationModeEnabled() override;
     bool IsStationReady() override;
     void TriggerDisconnection() override;
+    CHIP_ERROR Deinit() override;
     void ClearWifiCredentials() override;
     CHIP_ERROR SetWifiCredentials(const WiFiCredentials & credentials) override;
     CHIP_ERROR GetWifiCredentials(WiFiCredentials & credentials) override;
@@ -103,6 +105,9 @@ protected:
 
     /** Software state after link down (used by kStationDisconnect and by synchronous disconnect paths). */
     void ClearWifiDisconnectedState();
+
+    /** Disconnects the station, deinitializes the client interface, then signals completion. */
+    void DeinitWifiStack();
     /**
      * @brief Posts an event to the Wi-Fi task
      *

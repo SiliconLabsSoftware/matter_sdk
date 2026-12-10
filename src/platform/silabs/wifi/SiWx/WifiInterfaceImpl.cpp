@@ -118,6 +118,8 @@ constexpr char kMatterMdnsIpv6McastAddress[]  = "ff02::fb";
 wfx_wifi_scan_ext_t temp_reset;
 
 osSemaphoreId_t sScanCompleteSemaphore;
+osSemaphoreId_t sDeinitCompleteSemaphore;
+sl_status_t sDeinitStatus = SL_STATUS_FAIL;
 osMutexId_t sScanInProgressSemaphore;
 
 osMessageQueueId_t sWifiEventQueue = nullptr;
@@ -545,6 +547,9 @@ CHIP_ERROR WifiInterfaceImpl::InitWiFiStack(void)
     sScanCompleteSemaphore = osSemaphoreNew(1, 0, nullptr);
     VerifyOrReturnError(sScanCompleteSemaphore != nullptr, CHIP_ERROR_NO_MEMORY);
 
+    sDeinitCompleteSemaphore = osSemaphoreNew(1, 0, nullptr);
+    VerifyOrReturnError(sDeinitCompleteSemaphore != nullptr, CHIP_ERROR_NO_MEMORY);
+
     // Create Semaphore for scan in-progress protection
     sScanInProgressSemaphore = osMutexNew(nullptr);
     VerifyOrReturnError(sScanInProgressSemaphore != nullptr, CHIP_ERROR_NO_MEMORY);
@@ -617,6 +622,11 @@ void WifiInterfaceImpl::ProcessEvent(WifiPlatformEvent event)
     case WifiPlatformEvent::kConnectionComplete:
         ChipLogDetail(DeviceLayer, "WifiPlatformEvent::kConnectionComplete");
         NotifySuccessfulConnection();
+        break;
+
+    case WifiPlatformEvent::kDeinit:
+        ChipLogProgress(DeviceLayer, "WifiPlatformEvent::kDeinit");
+        DeinitWifiStack();
         break;
 
     default:
@@ -860,6 +870,15 @@ void WifiInterfaceImpl::ClearWifiDisconnectedState()
     NotifyIPv6Change(false);
     mLastDisconnectionReason = SL_STATUS_OK;
     WifiInterface::NotifyDisconnection(mLastDisconnectionReason);
+}
+
+void WifiInterfaceImpl::DeinitWifiStack()
+{
+    // Disconnect first so the client interface is down before sl_net_deinit.
+    TriggerPlatformWifiDisconnection();
+    ClearWifiDisconnectedState();
+    sDeinitStatus = sl_net_deinit(SL_NET_WIFI_CLIENT_INTERFACE);
+    osSemaphoreRelease(sDeinitCompleteSemaphore);
 }
 
 #if CHIP_CONFIG_ENABLE_ICD_SERVER
@@ -1164,6 +1183,24 @@ bool WifiInterfaceImpl::IsStationReady()
 void WifiInterfaceImpl::TriggerDisconnection()
 {
     PostWifiPlatformEvent(WifiPlatformEvent::kStationDisconnect);
+}
+
+CHIP_ERROR WifiInterfaceImpl::Deinit()
+{
+    VerifyOrReturnError(sWifiEventQueue != nullptr, MATTER_PLATFORM_ERROR(SL_STATUS_NOT_INITIALIZED));
+    VerifyOrReturnError(sDeinitCompleteSemaphore != nullptr, MATTER_PLATFORM_ERROR(SL_STATUS_NOT_INITIALIZED));
+
+    WifiPlatformEvent event = WifiPlatformEvent::kDeinit;
+    osStatus_t osStatus     = osMessageQueuePut(sWifiEventQueue, &event, 0, osWaitForever);
+    VerifyOrReturnError(osStatus == osOK, MATTER_PLATFORM_ERROR(SL_STATUS_FAIL),
+                        ChipLogError(DeviceLayer, "Deinit: failed to post event: 0x%" PRIx32, static_cast<uint32_t>(osStatus)));
+
+    osStatus = osSemaphoreAcquire(sDeinitCompleteSemaphore, osWaitForever);
+    VerifyOrReturnError(osStatus == osOK, MATTER_PLATFORM_ERROR(SL_STATUS_TIMEOUT));
+
+    VerifyOrReturnError(sDeinitStatus == SL_STATUS_OK, MATTER_PLATFORM_ERROR(sDeinitStatus),
+                        ChipLogError(DeviceLayer, "sl_net_deinit failed: 0x%" PRIx32, sDeinitStatus));
+    return CHIP_NO_ERROR;
 }
 
 void WifiInterfaceImpl::NotifyConnectivity(void)
