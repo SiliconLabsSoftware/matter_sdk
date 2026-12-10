@@ -24,6 +24,7 @@
 extern "C" {
 #endif
 #include "sl_net_dns.h"
+#include "sl_paho_error_codes.h"
 #ifdef __cplusplus
 }
 #endif
@@ -52,22 +53,39 @@ CHIP_ERROR MqttClient::MapNetworkConnectStatus(int status)
 {
     switch (status)
     {
-    case SUCCESS:
+    case SL_NETWORK_SUCCESS:
         return CHIP_NO_ERROR;
-    case NETWORK_ERROR_NULL_STRUCTURE:
+    case SL_NETWORK_ERR_NULL_STRUCTURE:
+    case SL_NETWORK_ERR_NULL_ADDRESS:
+    case SL_NETWORK_ERR_INVALID_TYPE:
+    case SL_NETWORK_ERR_INVALID_FLAGS:
+    case SL_NETWORK_WS_ERR_INVALID_PARAMETER:
+    case SL_NETWORK_TLS_ERR_HOSTNAME_REQUIRED:
         return CHIP_ERROR_INVALID_ARGUMENT;
-    case NETWORK_ERROR_NULL_ADDRESS:
-        return CHIP_ERROR_INVALID_ARGUMENT;
-    case NETWORK_ERROR_INVALID_TYPE:
-        return CHIP_ERROR_INVALID_ARGUMENT;
-#if defined(NETWORK_ERROR_TLS_HOSTNAME_REQUIRED)
-    case NETWORK_ERROR_TLS_HOSTNAME_REQUIRED:
-        return CHIP_ERROR_INVALID_ARGUMENT;
-#endif // NETWORK_ERROR_TLS_HOSTNAME_REQUIRED
-#if defined(NETWORK_ERROR_CONNECT_FAILED)
-    case NETWORK_ERROR_CONNECT_FAILED:
-        return CHIP_ERROR_INTERNAL;
-#endif // NETWORK_ERROR_CONNECT_FAILED
+    case SL_NETWORK_WS_ERR_MAX_LENGTH_EXCEEDED:
+        return CHIP_ERROR_BUFFER_TOO_SMALL;
+    case SL_NETWORK_TLS_ERR_CONTEXT_ALLOC:
+        return CHIP_ERROR_NO_MEMORY;
+    case SL_NETWORK_TLS_ERR_NOT_AVAILABLE:
+        return CHIP_ERROR_UNSUPPORTED_CHIP_FEATURE;
+    case SL_NETWORK_TCP_ERR_SOCKET_CONNECT:
+    case SL_NETWORK_WS_ERR_SOCKET_CONNECT:
+        return CHIP_ERROR_NOT_CONNECTED;
+    case SL_NETWORK_WS_ERR_SOCKET_CREATION:
+    case SL_NETWORK_WS_ERR_SOCKET_BIND:
+    case SL_NETWORK_WS_ERR_SEND_FRAME:
+    case SL_NETWORK_WS_ERR_RECEIVE_FRAME:
+    case SL_NETWORK_WS_ERR_CLOSE_FRAME:
+    case SL_NETWORK_WS_ERR_SSL_SETSOCKOPT:
+    case SL_NETWORK_WS_ERR_UNKNOWN:
+    case SL_NETWORK_TCP_ERR_SOCKET_CREATE:
+    case SL_NETWORK_TCP_ERR_SOCKET_BIND:
+    case SL_NETWORK_TCP_ERR_SETSOCKOPT:
+    case SL_NETWORK_TCP_ERR_SEND:
+    case SL_NETWORK_TCP_ERR_RECV:
+    case SL_NETWORK_TLS_ERR_INIT:
+    case SL_NETWORK_TLS_ERR_HANDSHAKE:
+    case SL_NETWORK_TLS_ERR_ALPN:
     default:
         return CHIP_ERROR_INTERNAL;
     }
@@ -205,20 +223,60 @@ const char * GetNetworkErrorString(int status)
 {
     switch (status)
     {
-    case NETWORK_ERROR_NULL_STRUCTURE:
+    case SL_NETWORK_SUCCESS:
+        return "MQTT network connect succeeded";
+    case SL_NETWORK_ERR_NULL_STRUCTURE:
         return "MQTT network connect failed: null structure";
-    case NETWORK_ERROR_NULL_ADDRESS:
+    case SL_NETWORK_ERR_NULL_ADDRESS:
         return "MQTT broker address is NULL";
-    case NETWORK_ERROR_INVALID_TYPE:
+    case SL_NETWORK_ERR_INVALID_TYPE:
         return "MQTT invalid transport type";
-#if defined(NETWORK_ERROR_TLS_HOSTNAME_REQUIRED)
-    case NETWORK_ERROR_TLS_HOSTNAME_REQUIRED:
+    case SL_NETWORK_ERR_INVALID_FLAGS:
+        return "MQTT invalid network connect flags";
+    case SL_NETWORK_WS_ERR_SOCKET_CREATION:
+        return "MQTT WebSocket socket creation failed";
+    case SL_NETWORK_WS_ERR_SOCKET_BIND:
+        return "MQTT WebSocket socket bind failed";
+    case SL_NETWORK_WS_ERR_SOCKET_CONNECT:
+        return "MQTT WebSocket socket connect failed";
+    case SL_NETWORK_WS_ERR_SEND_FRAME:
+        return "MQTT WebSocket send frame failed";
+    case SL_NETWORK_WS_ERR_RECEIVE_FRAME:
+        return "MQTT WebSocket receive frame failed";
+    case SL_NETWORK_WS_ERR_CLOSE_FRAME:
+        return "MQTT WebSocket close frame failed";
+    case SL_NETWORK_WS_ERR_SSL_SETSOCKOPT:
+        return "MQTT WebSocket SSL setsockopt failed";
+    case SL_NETWORK_WS_ERR_INVALID_PARAMETER:
+        return "MQTT WebSocket invalid parameter";
+    case SL_NETWORK_WS_ERR_MAX_LENGTH_EXCEEDED:
+        return "MQTT WebSocket max length exceeded";
+    case SL_NETWORK_WS_ERR_UNKNOWN:
+        return "MQTT WebSocket unknown error";
+    case SL_NETWORK_TCP_ERR_SOCKET_CREATE:
+        return "MQTT TCP socket creation failed";
+    case SL_NETWORK_TCP_ERR_SOCKET_BIND:
+        return "MQTT TCP socket bind failed";
+    case SL_NETWORK_TCP_ERR_SOCKET_CONNECT:
+        return "MQTT TCP socket connect failed";
+    case SL_NETWORK_TCP_ERR_SETSOCKOPT:
+        return "MQTT TCP setsockopt failed";
+    case SL_NETWORK_TCP_ERR_SEND:
+        return "MQTT TCP send failed";
+    case SL_NETWORK_TCP_ERR_RECV:
+        return "MQTT TCP recv failed";
+    case SL_NETWORK_TLS_ERR_HOSTNAME_REQUIRED:
         return "MQTT TLS requires NetworkSetTlsHostname before connect";
-#endif // NETWORK_ERROR_TLS_HOSTNAME_REQUIRED
-#if defined(NETWORK_ERROR_CONNECT_FAILED)
-    case NETWORK_ERROR_CONNECT_FAILED:
-        return "MQTT socket connect failed";
-#endif // NETWORK_ERROR_CONNECT_FAILED
+    case SL_NETWORK_TLS_ERR_CONTEXT_ALLOC:
+        return "MQTT TLS context allocation failed";
+    case SL_NETWORK_TLS_ERR_INIT:
+        return "MQTT TLS initialization failed";
+    case SL_NETWORK_TLS_ERR_HANDSHAKE:
+        return "MQTT TLS handshake failed";
+    case SL_NETWORK_TLS_ERR_NOT_AVAILABLE:
+        return "MQTT TLS requested but not available";
+    case SL_NETWORK_TLS_ERR_ALPN:
+        return "MQTT TLS ALPN configuration failed";
     default:
         return "MQTT TCP/TLS connect failed";
     }
@@ -638,7 +696,7 @@ CHIP_ERROR MqttClient::ProcessConnect()
     const int netStatus =
         sl_paho_network_connect(&mNetwork, SL_PAHO_NETWORK_FLAG_IPV4, reinterpret_cast<char *>(serverIp.ip.v4.bytes),
                                 mBroker.brokerPort, mBroker.clientPort, mConfig.useTls);
-    if (netStatus != SUCCESS)
+    if (netStatus != SL_NETWORK_SUCCESS)
     {
         ChipLogError(DeviceLayer, "%s (%d)", GetNetworkErrorString(netStatus), netStatus);
         // Recover leftover pre-connect stub if transport did not take ownership.
@@ -941,9 +999,9 @@ CHIP_ERROR MqttClient::ScheduleWork(MqttWorkFn fn, const void * data, size_t len
     VerifyOrReturnError(len <= kWorkDataSize, CHIP_ERROR_BUFFER_TOO_SMALL);
 
     ServiceMessage message{};
-    message.operation    = Operation::Work;
-    message.workFn       = fn;
-    message.workDataLen    = len;
+    message.operation   = Operation::Work;
+    message.workFn      = fn;
+    message.workDataLen = len;
     if (len > 0 && data != nullptr)
     {
         memcpy(message.workData, data, len);
