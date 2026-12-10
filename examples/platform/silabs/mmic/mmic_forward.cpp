@@ -357,8 +357,16 @@ void mmic_forward_handle_answer(const uint8_t * frame, uint16_t len)
     mmic_command_id_e opcode = INVALID_COMMAND_ID;
     const uint8_t * payload  = NULL;
     uint16_t payloadLen      = 0;
-    if (mmic_deserialize_packet(frame, len, MMIC_HEADER_ANS, &opcode, &payload, &payloadLen) != MMIC_ERROR_OK ||
-        opcode != cluster_command || payloadLen < sizeof(clusterCommandAnswerHeader_t))
+    if (mmic_deserialize_packet(frame, len, MMIC_HEADER_ANS, &opcode, &payload, &payloadLen) != MMIC_ERROR_OK)
+    {
+        return;
+    }
+    if (opcode != cluster_command)
+    {
+        mmic_app_handle_answer(opcode, payload, payloadLen);
+        return;
+    }
+    if (payloadLen < sizeof(clusterCommandAnswerHeader_t))
     {
         return;
     }

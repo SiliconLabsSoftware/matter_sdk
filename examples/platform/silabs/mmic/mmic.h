@@ -92,7 +92,8 @@ static inline mmic_error_t mmic_write_length(uint8_t * pkt, uint16_t len)
     X(wakeUpList, "List active wake-up triggers", 0, uint8_t)\
     X(cluster_command, "Cluster command exchanged between the SoC and the host (both directions)", 0, uint8_t)\
     X(attribute_changed, "(SoC -> host) Forwarded attribute change notification", 0, uint8_t)\
-    X(bulk_data, "(host -> SoC) Chunk of a large cluster_command answer", 0, uint8_t)
+    X(bulk_data, "(host -> SoC) Chunk of a large cluster_command answer", 0, uint8_t)\
+    X(handshake, "Boot-up handshake exchanged between the SoC and the host (both directions)", 0, uint8_t)
 
 // Frames can be initiated by either side: MMIC_HEADER_CMD carries a request and
 // MMIC_HEADER_ANS the answer to it, using the same op code.
@@ -235,6 +236,14 @@ struct __attribute__((packed)) bulkDataAnswerHeader_t
     uint8_t  status; // mmic_error_t
 };
 
+// handshake request (MMIC_HEADER_CMD) and answer (MMIC_HEADER_ANS), little-endian, packed. Each
+// side sends a request when it starts, the counterpart answers with its own bootId. A new bootId
+// from a side already known reveals that it restarted.
+struct __attribute__((packed)) handshake_t
+{
+    uint32_t bootId; // Random, drawn at each boot
+};
+
 typedef struct mmic
 {
     uint8_t argsCnt;
@@ -329,6 +338,10 @@ uint8_t encodeMatterState(matterState_t * state);
 // be allocated with encodeResponse() and is freed by the caller.
 uint8_t mmic_app_handle_command(mmic_command_id_e opcode, const uint8_t * payload, uint16_t payloadLen,
                                 uint8_t ** response, size_t * packetSize);
+
+// Application hook for answers to request op codes other than cluster_command. Called from the
+// MMIC task. The default (weak) implementation ignores them.
+void mmic_app_handle_answer(mmic_command_id_e opcode, const uint8_t * payload, uint16_t payloadLen);
 
 #endif // HOST_SIDE
 

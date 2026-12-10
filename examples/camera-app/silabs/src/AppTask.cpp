@@ -20,6 +20,7 @@
 #include "AppConfig.h"
 #include "AppEvent.h"
 #include "ForwardingCamera.h"
+#include "HostHandshake.h"
 #include "mmic_task.h"
 
 #include <memory>
@@ -125,10 +126,15 @@ CHIP_ERROR AppTask::AppInit()
     chip::DeviceLayer::Silabs::GetPlatform().SetButtonsCb(&AppTask::ButtonEventHandler);
 
     // Link to the camera host. The data model keeps working without it; forwarded commands are then dropped.
+    HostHandshake::Init();
     sl_status_t status = mmic_init();
     if (status != SL_STATUS_OK)
     {
         ChipLogError(AppServer, "MMIC init failed: 0x%04lx", static_cast<unsigned long>(status));
+    }
+    else
+    {
+        HostHandshake::Announce();
     }
 
     // The camera clusters are started by Server::Init(), which has completed by the time the app task runs.

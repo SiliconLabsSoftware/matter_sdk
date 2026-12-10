@@ -142,6 +142,12 @@ libcamerify ./build/camera_host /dev/ttyACM0 wlan0 video0
 
 A USB (UVC) camera does not need `libcamerify`.
 
+At start, `camera_host` prints `Waiting for SoC connection` and sends the MMIC
+`handshake` to the SoC every second until it answers, then prints
+`SoC handshake successful`. The SoC also sends the handshake when it boots: when
+the SoC resets while `camera_host` runs, `camera_host` prints
+`SoC reset detected` followed by `SoC handshake successful`.
+
 Start `camera_host` before the SoC, or reset the SoC once `camera_host` runs:
 the SoC sends its persisted stream allocations to the host at boot only.
 

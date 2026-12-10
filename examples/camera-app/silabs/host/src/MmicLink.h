@@ -22,6 +22,9 @@
  * A reader thread reassembles the frames received on the UART, a dispatcher thread hands the
  * requests of the SoC (cluster_command, attribute_changed) to the application. Sending is
  * thread-safe.
+ *
+ * On start, the handshake is sent to the SoC until it answers. The SoC also sends it when it boots:
+ * a new SoC boot id reveals a reset of the SoC.
  */
 
 #pragma once
@@ -64,6 +67,7 @@ public:
     using CommandHandler   = std::function<void(const ClusterCommand &)>;
     using AttributeHandler = std::function<void(const AttributeChange &)>;
 
+    MmicLink();
     ~MmicLink();
 
     // Opens the UART at 115200 8N1, no flow control.
@@ -86,9 +90,12 @@ public:
 private:
     void ReaderLoop();
     void DispatchLoop();
+    void HandshakeLoop();
     void OnBytes(const uint8_t * data, size_t length);
     void OnFrame(const std::vector<uint8_t> & frame);
     void OnBulkAck(const uint8_t * frame, uint16_t length);
+    void OnSocHandshake(const uint8_t * payload, uint16_t length);
+    bool SendHandshake(uint8_t header);
     bool SendFrame(uint8_t header, uint8_t opcode, const std::vector<uint8_t> & payload);
     bool Write(const uint8_t * data, size_t length);
 
@@ -96,6 +103,7 @@ private:
     std::atomic<bool> mRunning{ false };
     std::thread mReader;
     std::thread mDispatcher;
+    std::thread mHandshake;
 
     std::mutex mWriteMutex;
 
@@ -115,6 +123,12 @@ private:
     bool mBulkAckReceived  = false;
     uint16_t mBulkAckTid   = 0;
     uint8_t mBulkAckStatus = 0;
+
+    const uint32_t mBootId;
+    std::mutex mHandshakeMutex;
+    std::condition_variable mHandshakeCondition;
+    bool mSocConnected   = false;
+    uint32_t mSocBootId  = 0;
 
     CommandHandler mCommandHandler;
     AttributeHandler mAttributeHandler;

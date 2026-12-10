@@ -425,6 +425,13 @@ __attribute__((weak)) uint8_t mmic_app_handle_command(mmic_command_id_e opcode, 
     return MMIC_ERROR_NOT_IMPLEMENTED;
 }
 
+__attribute__((weak)) void mmic_app_handle_answer(mmic_command_id_e opcode, const uint8_t * payload, uint16_t payloadLen)
+{
+    (void) opcode;
+    (void) payload;
+    (void) payloadLen;
+}
+
 uint8_t parseAndRunCommand(uint8_t * buffer, uint16_t len, uint8_t ** response, size_t * packetSize)
 {
     VerifyOrReturnError(buffer != NULL && len != 0, MMIC_ERROR_INVALID_ARG);

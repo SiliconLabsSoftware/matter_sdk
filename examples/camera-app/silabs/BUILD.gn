@@ -134,6 +134,8 @@ silabs_executable("camera_app") {
     "include/AppEvent.h",
     "include/AppTask.h",
     "src/AppTask.cpp",
+    "src/HostHandshake.cpp",
+    "src/HostHandshake.h",
 
     # MMIC link to the camera host, over the console UART.
     "${examples_common_plat_dir}/mmic/mmic.cpp",

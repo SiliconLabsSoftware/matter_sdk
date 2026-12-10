@@ -127,6 +127,10 @@ network:
   on the first chunk and may refuse the transfer (`MMIC_ERROR_NO_MEMORY`). The
   answer timeout is then the longest time without progress. The camera app uses
   it for the snapshot images.
+- `handshake` (both directions): `handshake_t` (boot id, random at each boot).
+  Each side sends it when it starts, the counterpart answers with its own boot
+  id. A new boot id from a known counterpart means that it restarted. Used by
+  the camera app.
 
 The device API is in `mmic_forward.h` (C) and `mmic_matter_forward.h` (typed
 C++ helpers encoding Matter types as TLV). `mmic_host` currently only prints
@@ -141,7 +145,8 @@ transport, the host must not send larger frames). Data above that size goes
 with `bulk_data`, at the speed of the link (about 11 kB/s at 115200 baud).
 
 Application specific request op codes are handled by implementing
-`mmic_app_handle_command()` (see `mmic_wake_on_matter.cpp`).
+`mmic_app_handle_command()` (see `mmic_wake_on_matter.cpp`), and their answers
+by implementing `mmic_app_handle_answer()`.
 
 ## Tests
 

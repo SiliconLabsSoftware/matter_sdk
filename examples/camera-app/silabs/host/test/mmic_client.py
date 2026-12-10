@@ -41,6 +41,7 @@ CLUSTER_ANSWER_HEADER = struct.Struct("<HB")  # transactionId, status
 ATTRIBUTE_CHANGED_HEADER = struct.Struct("<HII")  # endpointId, clusterId, attributeId
 BULK_DATA_HEADER = struct.Struct("<HII")  # transactionId, totalLength, offset
 BULK_ANSWER_HEADER = struct.Struct("<HB")  # transactionId, status (mmic_error_t)
+HANDSHAKE = struct.Struct("<I")  # bootId
 
 # mmic_error_t values returned in bulk_data answers.
 MMIC_ERROR_OK = 0
@@ -69,6 +70,7 @@ _OP_CODES = _load_op_codes()
 OP_CLUSTER_COMMAND = _OP_CODES.get("cluster_command", 11)
 OP_ATTRIBUTE_CHANGED = _OP_CODES.get("attribute_changed", 12)
 OP_BULK_DATA = _OP_CODES.get("bulk_data", 13)
+OP_HANDSHAKE = _OP_CODES.get("handshake", 14)
 
 
 def crc16(data: bytes) -> int:
@@ -131,6 +133,7 @@ class MmicClient:
         self._bulk: Dict[int, _BulkTransfer] = {}
         self._next_transaction = 0
         self._buffer = bytearray()
+        self._boot_id = int.from_bytes(os.urandom(HANDSHAKE.size), "little")
 
     @property
     def connected(self) -> bool:
@@ -141,6 +144,8 @@ class MmicClient:
         self._buffer.clear()
         self._read_task = asyncio.create_task(self._read_loop())
         self._log(f"Connected to {host}:{port}")
+        # Same as the SoC at boot.
+        await self._write(encode_frame(HEADER_REQUEST, OP_HANDSHAKE, HANDSHAKE.pack(self._boot_id)))
 
     async def close(self):
         if self._read_task:
@@ -246,6 +251,10 @@ class MmicClient:
             await self._on_frame(header, frame[3], frame[4:-2])
 
     async def _on_frame(self, header: int, op_code: int, payload: bytes):
+        if op_code == OP_HANDSHAKE:
+            if header == HEADER_REQUEST:
+                await self._write(encode_frame(HEADER_ANSWER, OP_HANDSHAKE, HANDSHAKE.pack(self._boot_id)))
+            return
         if header == HEADER_REQUEST and op_code == OP_BULK_DATA:
             await self._on_bulk_data(payload)
             return

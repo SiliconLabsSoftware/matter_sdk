@@ -29,6 +29,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <poll.h>
+#include <random>
 #include <termios.h>
 #include <unistd.h>
 
@@ -38,6 +39,8 @@ constexpr int kReadPollTimeoutMs = 200;
 
 // A 2 KB chunk takes about 180 ms at 115200 baud.
 constexpr std::chrono::milliseconds kBulkAckTimeout(2000);
+
+constexpr std::chrono::milliseconds kHandshakeRetryInterval(1000);
 
 const char * NameOrUnknown(const char * name)
 {
@@ -77,6 +80,8 @@ bool ConfigurePort(int fd)
 
 } // namespace
 
+MmicLink::MmicLink() : mBootId(std::random_device{}()) {}
+
 MmicLink::~MmicLink()
 {
     Stop();
@@ -108,6 +113,7 @@ void MmicLink::Start(CommandHandler commandHandler, AttributeHandler attributeHa
     mRunning          = true;
     mReader           = std::thread(&MmicLink::ReaderLoop, this);
     mDispatcher       = std::thread(&MmicLink::DispatchLoop, this);
+    mHandshake        = std::thread(&MmicLink::HandshakeLoop, this);
 }
 
 void MmicLink::Stop()
@@ -115,6 +121,10 @@ void MmicLink::Stop()
     if (mRunning.exchange(false))
     {
         mQueueCondition.notify_all();
+        {
+            std::lock_guard<std::mutex> lock(mHandshakeMutex);
+        }
+        mHandshakeCondition.notify_all();
         if (mReader.joinable())
         {
             mReader.join();
@@ -122,6 +132,10 @@ void MmicLink::Stop()
         if (mDispatcher.joinable())
         {
             mDispatcher.join();
+        }
+        if (mHandshake.joinable())
+        {
+            mHandshake.join();
         }
     }
     if (mFd >= 0)
@@ -235,6 +249,55 @@ void MmicLink::DispatchLoop()
     }
 }
 
+void MmicLink::HandshakeLoop()
+{
+    LogInfo("Waiting for SoC connection");
+    std::unique_lock<std::mutex> lock(mHandshakeMutex);
+    while (mRunning && !mSocConnected)
+    {
+        lock.unlock();
+        SendHandshake(MMIC_HEADER_CMD);
+        lock.lock();
+        mHandshakeCondition.wait_for(lock, kHandshakeRetryInterval, [this] { return !mRunning || mSocConnected; });
+    }
+}
+
+void MmicLink::OnSocHandshake(const uint8_t * payload, uint16_t length)
+{
+    if (length < sizeof(handshake_t))
+    {
+        return;
+    }
+    handshake_t received;
+    std::memcpy(&received, payload, sizeof(received));
+
+    {
+        std::lock_guard<std::mutex> lock(mHandshakeMutex);
+        if (mSocConnected && received.bootId == mSocBootId)
+        {
+            return;
+        }
+        if (mSocConnected)
+        {
+            LogInfo("SoC reset detected");
+        }
+        mSocConnected = true;
+        mSocBootId    = received.bootId;
+    }
+    mHandshakeCondition.notify_all();
+    LogInfo("SoC handshake successful");
+}
+
+bool MmicLink::SendHandshake(uint8_t header)
+{
+    handshake_t payload;
+    payload.bootId = mBootId;
+
+    std::vector<uint8_t> data(sizeof(payload));
+    std::memcpy(data.data(), &payload, sizeof(payload));
+    return SendFrame(header, handshake, data);
+}
+
 void MmicLink::OnFrame(const std::vector<uint8_t> & frame)
 {
     mmic_command_id_e opcode = INVALID_COMMAND_ID;
@@ -247,6 +310,11 @@ void MmicLink::OnFrame(const std::vector<uint8_t> & frame)
 
     if (frame[0] == MMIC_HEADER_ANS)
     {
+        if (opcode == handshake)
+        {
+            OnSocHandshake(payload, payloadLength);
+            return;
+        }
         // Answer of the SoC to a cluster_command sent by the host.
         if (opcode == cluster_command && payloadLength >= sizeof(clusterCommandAnswerHeader_t))
         {
@@ -270,7 +338,13 @@ void MmicLink::OnFrame(const std::vector<uint8_t> & frame)
         return;
     }
 
-    if (opcode == cluster_command && payloadLength >= sizeof(clusterCommandHeader_t))
+    if (opcode == handshake)
+    {
+        // Sent by the SoC when it boots.
+        SendHandshake(MMIC_HEADER_ANS);
+        OnSocHandshake(payload, payloadLength);
+    }
+    else if (opcode == cluster_command && payloadLength >= sizeof(clusterCommandHeader_t))
     {
         clusterCommandHeader_t header;
         std::memcpy(&header, payload, sizeof(header));
