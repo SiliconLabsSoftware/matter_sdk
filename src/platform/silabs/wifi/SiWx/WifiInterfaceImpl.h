@@ -108,6 +108,7 @@ protected:
 
     /** Disconnects the station, deinitializes the client interface, then signals completion. */
     void DeinitWifiStack();
+
     /**
      * @brief Posts an event to the Wi-Fi task
      *
