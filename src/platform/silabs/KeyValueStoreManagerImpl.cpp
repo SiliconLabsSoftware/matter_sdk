@@ -63,10 +63,11 @@ CHIP_ERROR KeyValueStoreManagerImpl::Init(void)
     ReturnErrorOnFailure(error);
 
     // On series 3, nvm3 security can use up to ~1100 bytes of stack during read/write operations.
-    // Increased from 1536 to 2560 bytes to prevent occasional stack overflows reported in the field
-    // and provide adequate headroom across platforms. KvsKeyMapCleanupTask is deleted once cleanup
+    // Provide enough stack for all platforms. KvsKeyMapCleanupTask is deleted once cleanup
     // completes and its stack is freed.
-    constexpr osThreadAttr_t attr = { .name = "KvsKeyMapCleanupTask", .stack_size = 2560 /* bytes */, .priority = osPriorityLow7 };
+    constexpr osThreadAttr_t attr = { .name       = "KvsKeyMapCleanupTask",
+                                      .stack_size = SL_MATTER_KVS_CLEANUP_TASK_SIZE /* bytes */,
+                                      .priority   = osPriorityLow7 };
     if (osThreadNew(KvsKeyMapCleanup, nullptr, &attr) == nullptr)
     {
         // We don't need to crash and force a reboot. we will retry at the next reboot
