@@ -399,17 +399,16 @@ void ConnectivityManagerImpl::DriveStationState()
 
 void ConnectivityManagerImpl::OnStationConnected()
 {
+    // TODO: Revisit post code freeze.
+    // During intentional LIT sleep disconnect, suppress all Matter connectivity and status updates
+    // so the Network Commissioning cluster and Matter stack do not see transient disconnect/reconnect
+    // transitions while sleeping, which disrupts ecosystem commissioning and controller state tracking.
+    VerifyOrReturn(!WifiInterface::GetInstance().IsLitSleepDisconnect());
+
     NetworkCommissioning::SlWiFiDriver * nwDriver = NetworkCommissioning::SlWiFiDriver::GetInstance();
     // Cannot use the driver if the instance is not initialized.
     VerifyOrDie(nwDriver != nullptr); // should never be null
-    if (!WifiInterface::GetInstance().IsLitSleepDisconnect())
-    {
-        nwDriver->UpdateNetworkingStatus();
-    }
-    else
-    {
-        WifiInterface::GetInstance().ClearLitSleepDisconnect();
-    }
+    nwDriver->UpdateNetworkingStatus();
     nwDriver->OnConnectWiFiNetwork();
 
     UpdateInternetConnectivityState();
@@ -422,13 +421,16 @@ void ConnectivityManagerImpl::OnStationConnected()
 
 void ConnectivityManagerImpl::OnStationDisconnected()
 {
+    // TODO: Revisit post code freeze.
+    // During intentional LIT sleep disconnect, suppress all Matter connectivity and status updates
+    // so the Network Commissioning cluster and Matter stack do not report the device as disconnected
+    // while sleeping, which disrupts ecosystem commissioning and controller state tracking.
+    VerifyOrReturn(!WifiInterface::GetInstance().IsLitSleepDisconnect());
+
     NetworkCommissioning::SlWiFiDriver * nwDriver = NetworkCommissioning::SlWiFiDriver::GetInstance();
     // Cannot use the driver if the instance is not initialized.
     VerifyOrDie(nwDriver != nullptr); // should never be null
-    if (!WifiInterface::GetInstance().IsLitSleepDisconnect())
-    {
-        nwDriver->UpdateNetworkingStatus();
-    }
+    nwDriver->UpdateNetworkingStatus();
 
     // TODO: Invoke WARM to perform actions that occur when the WiFi station interface goes down.
     UpdateInternetConnectivityState();
@@ -515,6 +517,11 @@ void ConnectivityManagerImpl::ChangeWiFiStationState(WiFiStationState newState, 
 
 void ConnectivityManagerImpl::UpdateInternetConnectivityState(void)
 {
+    // TODO: Revisit post code freeze.
+    // Suppress IP connectivity change events during intentional LIT sleep disconnect so Matter
+    // does not receive partial connectivity updates while sleeping.
+    VerifyOrReturn(!WifiInterface::GetInstance().IsLitSleepDisconnect());
+
     bool haveIPv4Conn = false;
     bool haveIPv6Conn = false;
     bool hadIPv4Conn  = mFlags.Has(ConnectivityFlags::kHaveIPv4InternetConnectivity);
