@@ -241,15 +241,6 @@ void OTAImageProcessorImpl::HandleApply(intptr_t context)
     if (mReset)
     {
         ChipLogProgress(SoftwareUpdate, "M4 Firmware update complete");
-        CHIP_ERROR status = WifiInterface::GetInstance().Deinit();
-        if (status == CHIP_NO_ERROR)
-        {
-            ChipLogProgress(SoftwareUpdate, "WiFi deinit complete");
-        }
-        else
-        {
-            ChipLogError(SoftwareUpdate, "WiFi deinit failed: %" CHIP_ERROR_FORMAT, status.Format());
-        }
         // send system reset request to reset the MCU and upgrade the m4 image
         ChipLogProgress(SoftwareUpdate, "SoC Soft Reset initiated!");
         // Write that we are rebooting after a software update and reboot the device

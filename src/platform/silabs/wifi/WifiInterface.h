@@ -240,16 +240,6 @@ public:
     virtual void TriggerDisconnection() = 0;
 
     /**
-     * @brief Deinitializes the Wi-Fi client interface.
-     *
-     * The implementation disconnects the station and deinitializes the interface on the Wi-Fi task.
-     * The caller blocks until that task finishes, so this must not be called from the Wi-Fi task.
-     *
-     * @return CHIP_ERROR CHIP_NO_ERROR on success, otherwise an error wrapping the platform status code.
-     */
-    virtual CHIP_ERROR Deinit() = 0;
-
-    /**
      * @brief Gets the connected access point information.
      *        See @NetworkCommissioning::WiFiScanResponse for the information that is returned by the function.
      *
