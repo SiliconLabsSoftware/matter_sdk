@@ -294,30 +294,30 @@ const char * GetMqttReturnCodeString(int status)
 void MqttClient::FreeTlsContext()
 {
 #if MQTT_USE_HOST_LWIP_TLS && MQTT_TLS_ENABLE
-    if (mNetwork.tls->cert_ctx.cacert != nullptr)
+    if (mNetwork.tls != nullptr)
     {
-        free(mNetwork.tls->cert_ctx.cacert);
-        mNetwork.tls->cert_ctx.cacert = nullptr;
-    }
-    if (mNetwork.tls->cert_ctx.client_cert != nullptr)
-    {
-        free(mNetwork.tls->cert_ctx.client_cert);
-        mNetwork.tls->cert_ctx.client_cert = nullptr;
-    }
-    if (mNetwork.tls->cert_ctx.client_key != nullptr)
-    {
-        free(mNetwork.tls->cert_ctx.client_key);
-        mNetwork.tls->cert_ctx.client_key = nullptr;
+        if (mNetwork.tls->cert_ctx.cacert != nullptr)
+        {
+            free(mNetwork.tls->cert_ctx.cacert);
+            mNetwork.tls->cert_ctx.cacert = nullptr;
+        }
+        if (mNetwork.tls->cert_ctx.client_cert != nullptr)
+        {
+            free(mNetwork.tls->cert_ctx.client_cert);
+            mNetwork.tls->cert_ctx.client_cert = nullptr;
+        }
+        if (mNetwork.tls->cert_ctx.client_key != nullptr)
+        {
+            free(mNetwork.tls->cert_ctx.client_key);
+            mNetwork.tls->cert_ctx.client_key = nullptr;
+        }
+        free(mNetwork.tls);
+        mNetwork.tls = nullptr;
     }
     if (mNetwork.tls_hostname != nullptr)
     {
         free(const_cast<char *>(mNetwork.tls_hostname));
         mNetwork.tls_hostname = nullptr;
-    }
-    if (mNetwork.tls != nullptr)
-    {
-        free(mNetwork.tls);
-        mNetwork.tls = nullptr;
     }
 #endif // MQTT_USE_HOST_LWIP_TLS && MQTT_TLS_ENABLE
 }
@@ -682,6 +682,7 @@ CHIP_ERROR MqttClient::ProcessConnect()
         if (NetworkSetTlsHostname(&mNetwork, tlsHostname) != 0)
         {
             ChipLogError(DeviceLayer, "MQTT invalid TLS hostname");
+            free(tlsHostname);
             FreeTlsContext();
             return CHIP_ERROR_INVALID_ARGUMENT;
         }
