@@ -226,6 +226,9 @@ void VendorOTARequestor::LoadPeriodicUrlFromStorage()
         err = CHIP_NO_ERROR;
     }
 #endif // SL_MATTER_ENABLE_HTTPS_OTA_DEFAULT_VALUES
+    VerifyOrReturn(err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID,
+                   ChipLogError(SoftwareUpdate, "[HTTPS-OTA] failed to load periodic URL from storage: %" CHIP_ERROR_FORMAT,
+                                err.Format()));
 
     if (err == CHIP_NO_ERROR && url[0] != '\0')
     {

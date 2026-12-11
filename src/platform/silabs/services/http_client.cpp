@@ -275,6 +275,9 @@ CHIP_ERROR HttpClient::LoadCredentialFromStorage(HttpClientConfig & config)
         err = CHIP_NO_ERROR;
     }
 #endif // SL_MATTER_ENABLE_HTTPS_OTA_DEFAULT_VALUES
+    VerifyOrReturnError(err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
+                        ChipLogError(DeviceLayer, "[HTTPS] failed to load username from storage: %" CHIP_ERROR_FORMAT,
+                                     err.Format()));
 
     err = storage.Get(Provision::kHttpsPassword, reinterpret_cast<uint8_t *>(config.password), sizeof(config.password) - 1, size);
 #if defined(SL_MATTER_ENABLE_HTTPS_OTA_DEFAULT_VALUES) && (SL_MATTER_ENABLE_HTTPS_OTA_DEFAULT_VALUES)
@@ -285,6 +288,9 @@ CHIP_ERROR HttpClient::LoadCredentialFromStorage(HttpClientConfig & config)
         err = CHIP_NO_ERROR;
     }
 #endif // SL_MATTER_ENABLE_HTTPS_OTA_DEFAULT_VALUES
+    VerifyOrReturnError(err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
+                        ChipLogError(DeviceLayer, "[HTTPS] failed to load password from storage: %" CHIP_ERROR_FORMAT,
+                                     err.Format()));
 
     size = 0;
     err  = storage.Get(Provision::kHttpsRootCa, config.tlsCaCert, sizeof(config.tlsCaCert) - 1, size);
@@ -296,6 +302,9 @@ CHIP_ERROR HttpClient::LoadCredentialFromStorage(HttpClientConfig & config)
         err = CHIP_NO_ERROR;
     }
 #endif // SL_MATTER_ENABLE_HTTPS_OTA_DEFAULT_VALUES
+    VerifyOrReturnError(err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
+                        ChipLogError(DeviceLayer, "[HTTPS] failed to load root CA from storage: %" CHIP_ERROR_FORMAT,
+                                     err.Format()));
     if (err == CHIP_NO_ERROR)
     {
         config.tlsCaCertLen = strnlen(reinterpret_cast<const char *>(config.tlsCaCert), size);
@@ -312,7 +321,7 @@ CHIP_ERROR HttpClient::ProcessInit()
     VerifyOrReturnError(configPtr != nullptr, CHIP_ERROR_NO_MEMORY);
     HttpClientConfig & config = *configPtr;
 
-    VerifyOrReturnError(LoadCredentialFromStorage(config) == CHIP_NO_ERROR, CHIP_ERROR_INTERNAL);
+    ReturnErrorOnFailure(LoadCredentialFromStorage(config));
     VerifyOrReturnError(LoadUserCredential(config) == CHIP_NO_ERROR, CHIP_ERROR_INTERNAL);
 
     if ((config.tlsCaCertLen > 0) && !sNwpCaLoaded)
