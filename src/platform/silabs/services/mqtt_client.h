@@ -28,6 +28,9 @@
 
 #include "sl_status.h"
 
+#include "sl_matter_mqtt_config.h"
+#include <provision/flash/ProvisionStorageCustom.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -84,14 +87,15 @@ enum class MqttQoS : uint8_t
 struct MqttClientConfig
 {
     bool useTls                   = true;
-    const char * clientId         = nullptr;
-    const char * username         = nullptr;
-    const char * password         = nullptr;
     uint16_t keepAliveIntervalSec = 100;
     unsigned int commandTimeoutMs = 20000;
     uint8_t mqttVersion           = 4;
     bool cleanSession             = true;
     uint32_t idleYieldTimeoutMs   = 1000; // This is the timeout for the idle yield operation.
+
+    char clientId[chip::DeviceLayer::Silabs::Provision::kMaxClientIdSize + 1]     = { 0 };
+    char username[chip::DeviceLayer::Silabs::Provision::kMaxMqttUsernameSize + 1] = { 0 };
+    char password[chip::DeviceLayer::Silabs::Provision::kMaxMqttPasswordSize + 1] = { 0 };
 
     bool willEnable          = false;
     const char * willTopic   = nullptr;
@@ -102,15 +106,9 @@ struct MqttClientConfig
     MqttQoS pubQoS    = MqttQoS::QoS1; ///< Default Publish QoS.
     MqttQoS subQoS    = MqttQoS::QoS1; ///< Default Subscribe QoS.
 
-    /** PEM bytes for host mbedTLS CA chain. nullptr = skip CA install. */
-    const uint8_t * tlsCaCert = nullptr;
-    size_t tlsCaCertLen       = 0;
-    /** PEM bytes for client certificate (mutual TLS). nullptr = skip. */
-    const uint8_t * clientCert = nullptr;
-    size_t clientCertLen       = 0;
-    /** PEM bytes for client private key (mutual TLS). nullptr = skip. */
-    const uint8_t * clientKey = nullptr;
-    size_t clientKeyLen       = 0;
+    uint8_t tlsCaCert[chip::DeviceLayer::Silabs::Provision::kMaxBinarySize + 1]  = { 0 };
+    uint8_t clientCert[chip::DeviceLayer::Silabs::Provision::kMaxBinarySize + 1] = { 0 };
+    uint8_t clientKey[chip::DeviceLayer::Silabs::Provision::kMaxBinarySize + 1]  = { 0 };
 };
 
 /**
@@ -121,10 +119,13 @@ struct MqttClientConfig
  */
 struct MqttBroker
 {
-    const char * brokerEndpoint = nullptr; ///< Required DNS name or IPv4 string
-    const char * tlsHostname    = nullptr; ///< SNI / cert verify name when TLS is enabled.
-    uint16_t brokerPort         = 0;       ///< Broker port (1883 or 8883 typical).
-    uint16_t clientPort         = 0;       ///< Local source port.
+    ///< Required DNS name or IPv4 string
+    char brokerEndpoint[chip::DeviceLayer::Silabs::Provision::kMaxServerAddressSize + 1] = { 0 };
+    ///< SNI / cert verify name when TLS is enabled.
+    char tlsHostname[chip::DeviceLayer::Silabs::Provision::kMaxServerAddressSize + 1] = { 0 };
+
+    uint16_t brokerPort = 0; ///< Broker port (1883 or 8883 typical).
+    uint16_t clientPort = 0; ///< Local source port.
 };
 
 /**
@@ -166,30 +167,10 @@ public:
     static constexpr size_t kWorkDataSize = 32;
 
     /**
-     * @brief Update client config. Allowed only while disconnected.
-     *
-     * Pointer fields must remain valid for as long as the config is in use (through Connect / session).
-     */
-    CHIP_ERROR SetConfig(const MqttClientConfig & config);
-
-    /**
-     * @brief Update broker destination. Allowed only while disconnected.
-     *
-     * Pointer fields must remain valid until Connect completes or the broker is replaced after Disconnect.
-     */
-    CHIP_ERROR SetBroker(const MqttBroker & broker);
-
-    /**
      * @brief Queue client buffer / Network / MQTTClient setup on the service thread.
      *
-     * Applies @p config via @ref SetConfig (disconnected only), then queues Init.
      * Uses static TX/RX buffers sized by @ref MQTT_CLIENT_TX_BUFFER_SIZE /
      * @ref MQTT_CLIENT_RX_BUFFER_SIZE.
-     */
-    CHIP_ERROR Init(const MqttClientConfig & config, MqttOperationCallback callback, void * context = nullptr);
-
-    /**
-     * @brief Queue Init using the config last set by @ref SetConfig / @ref Init.
      */
     CHIP_ERROR Init(MqttOperationCallback callback, void * context = nullptr);
 
@@ -223,14 +204,7 @@ public:
     void SetSubscriptionCallback(MqttSubscriptionCallback callback, void * context = nullptr);
 
     /**
-     * @brief TCP/TLS NetworkConnect + MQTT CONNECT using @p broker.
-     *
-     * Applies @p broker via @ref SetBroker (disconnected only), then queues Connect.
-     */
-    CHIP_ERROR Connect(const MqttBroker & broker, MqttOperationCallback callback, void * context = nullptr);
-
-    /**
-     * @brief Queue Connect using the broker last set by @ref SetBroker / @ref Connect.
+     * @brief TCP/TLS NetworkConnect + MQTT CONNECT.
      */
     CHIP_ERROR Connect(MqttOperationCallback callback, void * context = nullptr);
 
@@ -280,6 +254,16 @@ public:
      * @p data is copied into the queue entry (at most @ref kWorkDataSize bytes).
      */
     CHIP_ERROR ScheduleWork(MqttWorkFn fn, const void * data, size_t len);
+
+    /**
+     * @brief Load the broker and client config.
+     *
+     * @p defaultBroker is the default broker configuration. Loaded from Storage if present, otherwise default values are used.
+     * @p defaultConfig is the default client configuration. Loaded from Storage if present, otherwise default values are used.
+     *
+     * @return CHIP_ERROR_NONE if the config is loaded successfully, otherwise CHIP_ERROR_INTERNAL.
+     */
+    virtual CHIP_ERROR LoadUserConfig(MqttBroker & defaultBroker, MqttClientConfig & defaultConfig) { return CHIP_NO_ERROR; }
 
 private:
     static constexpr size_t kDefaultThreadStackSize = 4 * 1024;
@@ -344,13 +328,18 @@ private:
 
     void FreeTlsContext();
 
-    MqttClientConfig mConfig{};
-    MqttBroker mBroker{};
+    CHIP_ERROR LoadConfigFromStorage(MqttBroker & broker, MqttClientConfig & config);
 
     Client mClient{};
     Network mNetwork{};
     uint8_t mTxBuffer[MQTT_CLIENT_TX_BUFFER_SIZE];
     uint8_t mRxBuffer[MQTT_CLIENT_RX_BUFFER_SIZE];
+
+    MqttQoS pubQoS                                         = MqttQoS::QoS1; ///< Default Publish QoS.
+    MqttQoS subQoS                                         = MqttQoS::QoS1; ///< Default Subscribe QoS.
+    uint32_t mIdleYieldTimeoutMs                           = 1000;
+    uint16_t mKeepAliveIntervalSec                         = 100;
+    static constexpr unsigned int kDefaultCommandTimeoutMs = 20000;
 
     void * mThreadId     = nullptr; // osThreadId_t
     void * mMessageQueue = nullptr; // osMessageQueueId_t
@@ -365,6 +354,21 @@ private:
     void * mMessageCallbackContext            = nullptr;
 
     static MqttClient * sActiveClient;
+
+#if defined(SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES) && (SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES)
+    static constexpr bool kMqttTlsEnabled       = (SL_MATTER_MQTT_TLS_ENABLED != 0);
+    static constexpr char kMqttBrokerEndpoint[] = SL_MATTER_MQTT_BROKER_ENDPOINT;
+    static constexpr char kMqttTlsHostname[]    = SL_MATTER_MQTT_TLS_HOSTNAME;
+    static constexpr uint16_t kMqttBrokerPort   = SL_MATTER_MQTT_BROKER_PORT;
+    static constexpr uint16_t kMqttClientPort   = SL_MATTER_MQTT_CLIENT_PORT;
+
+    static constexpr char kMqttClientId[]             = SL_MATTER_MQTT_CLIENT_ID;
+    static constexpr char kMqttUsername[]             = SL_MATTER_MQTT_CLIENT_USERNAME;
+    static constexpr char kMqttPassword[]             = SL_MATTER_MQTT_CLIENT_PASSWORD;
+    static constexpr char kMqttTlsCaCertificate[]     = SL_MATTER_MQTT_TLS_CA_CERTIFICATE;
+    static constexpr char kMqttTlsClientCertificate[] = SL_MATTER_MQTT_TLS_CLIENT_CERTIFICATE;
+    static constexpr char kMqttTlsClientKey[]         = SL_MATTER_MQTT_TLS_CLIENT_KEY;
+#endif // SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES
 };
 
 } // namespace Silabs

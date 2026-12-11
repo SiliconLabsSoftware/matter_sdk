@@ -49,19 +49,6 @@ public:
     static chip::DeviceLayer::Silabs::MqttClient & GetMqttClient() { return sMqttClient; }
 
 private:
-    inline static char sBrokerEndpoint[chip::DeviceLayer::Silabs::Provision::kMaxServerAddressSize + 1] = { 0 };
-    inline static uint16_t sBrokerPort                                                             = 0;
-
-    inline static char sClientId[chip::DeviceLayer::Silabs::Provision::kMaxClientIdSize + 1] = { 0 };
-
-    inline static char sUsername[chip::DeviceLayer::Silabs::Provision::kMaxMqttUsernameSize + 1] = { 0 };
-    inline static char sPassword[chip::DeviceLayer::Silabs::Provision::kMaxMqttPasswordSize + 1] = { 0 };
-
-    inline static uint8_t sCaCertificate[chip::DeviceLayer::Silabs::Provision::kMaxBinarySize + 1] = { 0 };
-
-    inline static uint8_t sClientCertificate[chip::DeviceLayer::Silabs::Provision::kMaxBinarySize + 1] = { 0 };
-    inline static uint8_t sClientKey[chip::DeviceLayer::Silabs::Provision::kMaxBinarySize + 1]         = { 0 };
-
     static CHIP_ERROR EnsureReconnectTimer();
     static void ResetReconnectState();
     static void ScheduleConnectRetry();
@@ -71,9 +58,6 @@ private:
     static void OnDisconnectDone(CHIP_ERROR result, void * context);
     static void OnConnectionStatusChange(CHIP_ERROR error, void * context);
     static void RetryConnectHandler(void * argument);
-
-    static CHIP_ERROR LoadClientConfig(chip::DeviceLayer::Silabs::MqttClientConfig & config);
-    static CHIP_ERROR LoadBrokerConfig(chip::DeviceLayer::Silabs::MqttBroker & broker);
 
     static chip::DeviceLayer::Silabs::MqttClient sMqttClient;
     static osTimerId_t sReconnectTimer;
