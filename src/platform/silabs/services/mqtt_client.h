@@ -28,7 +28,10 @@
 
 #include "sl_status.h"
 
+#if (SL_MATTER_GN_BUILD == 0)
 #include "sl_matter_mqtt_config.h"
+#endif // SL_MATTER_GN_BUILD
+
 #include <provision/flash/ProvisionStorageCustom.h>
 
 #ifdef __cplusplus
