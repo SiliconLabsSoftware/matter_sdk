@@ -61,7 +61,7 @@
         }
       ],
       "deviceVersions": [
-        1,
+        5,
         1
       ],
       "deviceIdentifiers": [
@@ -4340,7 +4340,7 @@
         }
       ],
       "deviceVersions": [
-        1
+        4
       ],
       "deviceIdentifiers": [
         263
@@ -4754,10 +4754,10 @@
               "side": "server",
               "type": "bitmap32",
               "included": 1,
-              "storageOption": "External",
+              "storageOption": "RAM",
               "singleton": 0,
               "bounded": 0,
-              "defaultValue": null,
+              "defaultValue": "0x0002",
               "reportable": 1,
               "minInterval": 1,
               "maxInterval": 65534,
@@ -4803,7 +4803,7 @@
         }
       ],
       "deviceVersions": [
-        1
+        3
       ],
       "deviceIdentifiers": [
         770
@@ -5282,7 +5282,7 @@
         }
       ],
       "deviceVersions": [
-        2
+        3
       ],
       "deviceIdentifiers": [
         775
