@@ -373,7 +373,6 @@ private:
     static constexpr char kMqttTlsClientKey[]         = SL_MATTER_MQTT_TLS_CLIENT_KEY;
 
     // check for overflow
-    using namespace chip::DeviceLayer::Silabs;
     static_assert(sizeof(kMqttBrokerEndpoint) <= Provision::kMaxServerAddressSize, "kMqttBrokerEndpoint overflow");
     static_assert(sizeof(kMqttTlsHostname) <= Provision::kMaxServerAddressSize, "kMqttTlsHostname overflow");
     static_assert(sizeof(kMqttTlsCaCertificate) <= Provision::kMaxBinarySize, "kMqttTlsCaCertificate overflow");
