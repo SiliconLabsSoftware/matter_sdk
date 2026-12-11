@@ -963,14 +963,19 @@ CHIP_ERROR MqttClient::LoadConfigFromStorage(MqttBroker & broker, MqttClientConf
 
     // load default values from storage or fallback to compile time values
 
-    err = storage.Get(Provision::kMqttTlsEnabled, config.useTls);
+    uint8_t tlsEnabled = 1;
+    err                = storage.Get(Provision::kMqttTlsEnabled, tlsEnabled);
 #if defined(SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES) && (SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES)
     if (CHIP_ERROR_NOT_FOUND == err || CHIP_ERROR_UNKNOWN_RESOURCE_ID == err)
     {
-        config.useTls = kMqttTlsEnabled;
+        tlsEnabled = kMqttTlsEnabled ? 1 : 0;
         err        = CHIP_NO_ERROR;
     }
 #endif // SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES
+    if (err == CHIP_NO_ERROR)
+    {
+        config.useTls = (tlsEnabled != 0);
+    }
 
     err = storage.Get(Provision::kMqttClientId, reinterpret_cast<uint8_t *>(config.clientId), sizeof(config.clientId) - 1, size);
 #if defined(SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES) && (SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES)
