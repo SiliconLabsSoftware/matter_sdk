@@ -678,8 +678,8 @@ CHIP_ERROR MqttClient::ProcessConnect()
     connectData.will.retained          = _config.willRetained ? 1 : 0;
     connectData.MQTTVersion            = _config.mqttVersion;
     connectData.clientID.cstring       = const_cast<char *>(_config.clientId);
-    connectData.username.cstring       = const_cast<char *>(_config.username);
-    connectData.password.cstring       = const_cast<char *>(_config.password);
+    connectData.username.cstring       = (_config.username[0] != '\0') ? _config.username : nullptr;
+    connectData.password.cstring       = (_config.password[0] != '\0') ? _config.password : nullptr;
     connectData.keepAliveInterval      = _config.keepAliveIntervalSec;
     connectData.cleansession           = _config.cleanSession ? 1 : 0;
 
