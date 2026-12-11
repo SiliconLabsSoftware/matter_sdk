@@ -688,6 +688,8 @@ CHIP_ERROR MqttClient::ProcessConnect()
     mIdleYieldTimeoutMs   = config.idleYieldTimeoutMs;
     mKeepAliveIntervalSec = config.keepAliveIntervalSec;
 
+    mClient.command_timeout_ms = config.commandTimeoutMs;
+
     const int mqttStatus = MQTTConnect(&mClient, &connectData);
     if (mqttStatus != SUCCESS)
     {
