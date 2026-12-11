@@ -1010,7 +1010,7 @@ CHIP_ERROR MqttClient::LoadConfigFromStorage(MqttBroker & broker, MqttClientConf
 #if defined(SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES) && (SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES)
     broker.clientPort = kMqttClientPort;
 
-    size = sizeof(kMqttTlsHostname);
+    size = strnlen(kMqttTlsHostname, sizeof(kMqttTlsHostname));
     memcpy(broker.tlsHostname, kMqttTlsHostname, size);
 #endif // SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES
 
@@ -1025,9 +1025,9 @@ CHIP_ERROR MqttClient::LoadConfigFromStorage(MqttBroker & broker, MqttClientConf
         err        = CHIP_NO_ERROR;
     }
 #endif // SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES
-    VerifyOrReturnError(err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
-                        ChipLogError(DeviceLayer, "[MQTT] failed to load TLS enabled from storage: %" CHIP_ERROR_FORMAT,
-                                     err.Format()));
+    VerifyOrReturnError(
+        err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
+        ChipLogError(DeviceLayer, "[MQTT] failed to load TLS enabled from storage: %" CHIP_ERROR_FORMAT, err.Format()));
     if (err == CHIP_NO_ERROR)
     {
         config.useTls = (tlsEnabled != 0);
@@ -1037,93 +1037,92 @@ CHIP_ERROR MqttClient::LoadConfigFromStorage(MqttBroker & broker, MqttClientConf
 #if defined(SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES) && (SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES)
     if (CHIP_ERROR_NOT_FOUND == err || CHIP_ERROR_UNKNOWN_RESOURCE_ID == err)
     {
-        size = sizeof(kMqttClientId);
+        size = strnlen(kMqttClientId, sizeof(kMqttClientId));
         memcpy(config.clientId, kMqttClientId, size);
         err = CHIP_NO_ERROR;
     }
 #endif // SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES
-    VerifyOrReturnError(err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
-                        ChipLogError(DeviceLayer, "[MQTT] failed to load client ID from storage: %" CHIP_ERROR_FORMAT,
-                                     err.Format()));
+    VerifyOrReturnError(
+        err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
+        ChipLogError(DeviceLayer, "[MQTT] failed to load client ID from storage: %" CHIP_ERROR_FORMAT, err.Format()));
 
     err = storage.Get(Provision::kMqttUsername, reinterpret_cast<uint8_t *>(config.username), sizeof(config.username) - 1, size);
 #if defined(SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES) && (SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES)
     if (CHIP_ERROR_NOT_FOUND == err || CHIP_ERROR_UNKNOWN_RESOURCE_ID == err)
     {
-        size = sizeof(kMqttUsername);
+        size = strnlen(kMqttUsername, sizeof(kMqttUsername));
         memcpy(config.username, kMqttUsername, size);
         err = CHIP_NO_ERROR;
     }
 #endif // SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES
-    VerifyOrReturnError(err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
-                        ChipLogError(DeviceLayer, "[MQTT] failed to load username from storage: %" CHIP_ERROR_FORMAT,
-                                     err.Format()));
+    VerifyOrReturnError(
+        err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
+        ChipLogError(DeviceLayer, "[MQTT] failed to load username from storage: %" CHIP_ERROR_FORMAT, err.Format()));
 
     err = storage.Get(Provision::kMqttPassword, reinterpret_cast<uint8_t *>(config.password), sizeof(config.password) - 1, size);
 #if defined(SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES) && (SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES)
     if (CHIP_ERROR_NOT_FOUND == err || CHIP_ERROR_UNKNOWN_RESOURCE_ID == err)
     {
-        size = sizeof(kMqttPassword);
+        size = strnlen(kMqttPassword, sizeof(kMqttPassword));
         memcpy(config.password, kMqttPassword, size);
         err = CHIP_NO_ERROR;
     }
 #endif // SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES
-    VerifyOrReturnError(err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
-                        ChipLogError(DeviceLayer, "[MQTT] failed to load password from storage: %" CHIP_ERROR_FORMAT,
-                                     err.Format()));
+    VerifyOrReturnError(
+        err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
+        ChipLogError(DeviceLayer, "[MQTT] failed to load password from storage: %" CHIP_ERROR_FORMAT, err.Format()));
 
     err = storage.Get(Provision::kMqttRootCa, config.tlsCaCert, sizeof(config.tlsCaCert) - 1, size);
 #if defined(SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES) && (SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES)
     if (CHIP_ERROR_NOT_FOUND == err || CHIP_ERROR_UNKNOWN_RESOURCE_ID == err)
     {
-        size = sizeof(kMqttTlsCaCertificate);
+        size = strnlen(kMqttTlsCaCertificate, sizeof(kMqttTlsCaCertificate));
         memcpy(config.tlsCaCert, kMqttTlsCaCertificate, size);
         err = CHIP_NO_ERROR;
     }
 #endif // SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES
     VerifyOrReturnError(err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
-                        ChipLogError(DeviceLayer, "[MQTT] failed to load root CA from storage: %" CHIP_ERROR_FORMAT,
-                                     err.Format()));
+                        ChipLogError(DeviceLayer, "[MQTT] failed to load root CA from storage: %" CHIP_ERROR_FORMAT, err.Format()));
 
     err = storage.Get(Provision::kMqttClientCert, config.clientCert, sizeof(config.clientCert) - 1, size);
 #if defined(SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES) && (SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES)
     if (CHIP_ERROR_NOT_FOUND == err || CHIP_ERROR_UNKNOWN_RESOURCE_ID == err)
     {
-        size = sizeof(kMqttTlsClientCertificate);
+        size = strnlen(kMqttTlsClientCertificate, sizeof(kMqttTlsClientCertificate));
         memcpy(config.clientCert, kMqttTlsClientCertificate, size);
         err = CHIP_NO_ERROR;
     }
 #endif // SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES
-    VerifyOrReturnError(err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
-                        ChipLogError(DeviceLayer, "[MQTT] failed to load client cert from storage: %" CHIP_ERROR_FORMAT,
-                                     err.Format()));
+    VerifyOrReturnError(
+        err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
+        ChipLogError(DeviceLayer, "[MQTT] failed to load client cert from storage: %" CHIP_ERROR_FORMAT, err.Format()));
 
     err = storage.Get(Provision::kMqttClientKey, config.clientKey, sizeof(config.clientKey) - 1, size);
 #if defined(SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES) && (SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES)
     if (CHIP_ERROR_NOT_FOUND == err || CHIP_ERROR_UNKNOWN_RESOURCE_ID == err)
     {
-        size = sizeof(kMqttTlsClientKey);
+        size = strnlen(kMqttTlsClientKey, sizeof(kMqttTlsClientKey));
         memcpy(config.clientKey, kMqttTlsClientKey, size);
         err = CHIP_NO_ERROR;
     }
 #endif // SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES
-    VerifyOrReturnError(err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
-                        ChipLogError(DeviceLayer, "[MQTT] failed to load client key from storage: %" CHIP_ERROR_FORMAT,
-                                     err.Format()));
+    VerifyOrReturnError(
+        err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
+        ChipLogError(DeviceLayer, "[MQTT] failed to load client key from storage: %" CHIP_ERROR_FORMAT, err.Format()));
 
     err = storage.Get(Provision::kMqttServerAddress, reinterpret_cast<uint8_t *>(broker.brokerEndpoint),
                       sizeof(broker.brokerEndpoint) - 1, size);
 #if defined(SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES) && (SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES)
     if (CHIP_ERROR_NOT_FOUND == err || CHIP_ERROR_UNKNOWN_RESOURCE_ID == err)
     {
-        size = sizeof(kMqttBrokerEndpoint);
+        size = strnlen(kMqttBrokerEndpoint, sizeof(kMqttBrokerEndpoint));
         memcpy(broker.brokerEndpoint, kMqttBrokerEndpoint, size);
         err = CHIP_NO_ERROR;
     }
 #endif // SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES
-    VerifyOrReturnError(err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
-                        ChipLogError(DeviceLayer, "[MQTT] failed to load server address from storage: %" CHIP_ERROR_FORMAT,
-                                     err.Format()));
+    VerifyOrReturnError(
+        err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
+        ChipLogError(DeviceLayer, "[MQTT] failed to load server address from storage: %" CHIP_ERROR_FORMAT, err.Format()));
 
     err = storage.Get(Provision::kMqttServerPort, broker.brokerPort);
 #if defined(SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES) && (SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES)
@@ -1133,9 +1132,9 @@ CHIP_ERROR MqttClient::LoadConfigFromStorage(MqttBroker & broker, MqttClientConf
         err               = CHIP_NO_ERROR;
     }
 #endif // SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES
-    VerifyOrReturnError(err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
-                        ChipLogError(DeviceLayer, "[MQTT] failed to load server port from storage: %" CHIP_ERROR_FORMAT,
-                                     err.Format()));
+    VerifyOrReturnError(
+        err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
+        ChipLogError(DeviceLayer, "[MQTT] failed to load server port from storage: %" CHIP_ERROR_FORMAT, err.Format()));
 
     return CHIP_NO_ERROR;
 }

@@ -477,7 +477,6 @@ private:
     static constexpr char kHttpClientPassword[]   = SL_MATTER_HTTP_CLIENT_PASSWORD;
 
     // check for overflow
-    using namespace chip::DeviceLayer::Silabs;
     static_assert(sizeof(kHttpTlsHostname) <= Provision::kMaxServerAddressSize, "kHttpTlsHostname overflow");
     static_assert(sizeof(kHttpTlsCaCertificate) <= Provision::kMaxBinarySize, "kHttpTlsCaCertificate overflow");
     static_assert(sizeof(kHttpClientUsername) <= Provision::kMaxHttpsUsernameSize, "kHttpClientUsername overflow");
