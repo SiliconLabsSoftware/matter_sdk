@@ -33,6 +33,7 @@
 
 // TODO add includes ?
 extern "C" {
+#include "sl_net.h"
 #if defined(SL_SI91X_BOARD_INIT)
 #include "rsi_board.h"
 #endif // SL_SI91X_BOARD_INIT
@@ -291,6 +292,19 @@ void SilabsPlatform::SleepButtonActionHandler()
 
 void SilabsPlatform::SoftwareReset()
 {
+    // Bring the Wi-Fi client interface down before resetting the SoC.
+    sl_status_t status = sl_net_down(SL_NET_WIFI_CLIENT_INTERFACE);
+    // Continue to deinit and reset even if this fails (e.g. the interface is already down).
+    if (status != SL_STATUS_OK)
+    {
+        ChipLogDetail(DeviceLayer, "sl_net_down failed: 0x%lx", static_cast<unsigned long>(status));
+    }
+
+    status = sl_net_deinit(SL_NET_WIFI_CLIENT_INTERFACE);
+    VerifyOrReturn(status == SL_STATUS_OK,
+                   ChipLogError(DeviceLayer, "sl_net_deinit failed: 0x%lx", static_cast<unsigned long>(status)));
+    //TO DO: Delay should be removed after SDK changes ref:SI91X-22891 and MATTER-7299
+    osDelay(500); // To ensure the NWP interface is down before resetting the SoC.
     sl_si91x_soc_nvic_reset();
 }
 
