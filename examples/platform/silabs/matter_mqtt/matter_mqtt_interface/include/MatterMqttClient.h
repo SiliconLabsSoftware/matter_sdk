@@ -24,6 +24,8 @@
 #include <cstdint>
 #include <lib/core/CHIPError.h>
 
+#include <provision/flash/ProvisionStorageCustom.h>
+
 /**
  * @brief Matter app façade over Silabs MqttClient (static API, no instance).
  *
