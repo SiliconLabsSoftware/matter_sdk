@@ -957,7 +957,6 @@ CHIP_ERROR MqttClient::LoadConfigFromStorage(MqttBroker & broker, MqttClientConf
     broker.clientPort = kMqttClientPort;
 
     size = sizeof(kMqttTlsHostname);
-    assert(Provision::kMaxServerAddressSize >= size);
     memcpy(broker.tlsHostname, kMqttTlsHostname, size);
 #endif // SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES
 
@@ -982,7 +981,6 @@ CHIP_ERROR MqttClient::LoadConfigFromStorage(MqttBroker & broker, MqttClientConf
     if (CHIP_ERROR_NOT_FOUND == err || CHIP_ERROR_UNKNOWN_RESOURCE_ID == err)
     {
         size = sizeof(kMqttClientId);
-        assert(Provision::kMaxClientIdSize >= size);
         memcpy(config.clientId, kMqttClientId, size);
         err = CHIP_NO_ERROR;
     }
@@ -993,7 +991,6 @@ CHIP_ERROR MqttClient::LoadConfigFromStorage(MqttBroker & broker, MqttClientConf
     if (CHIP_ERROR_NOT_FOUND == err || CHIP_ERROR_UNKNOWN_RESOURCE_ID == err)
     {
         size = sizeof(kMqttUsername);
-        assert(Provision::kMaxMqttUsernameSize >= size);
         memcpy(config.username, kMqttUsername, size);
         err = CHIP_NO_ERROR;
     }
@@ -1004,7 +1001,6 @@ CHIP_ERROR MqttClient::LoadConfigFromStorage(MqttBroker & broker, MqttClientConf
     if (CHIP_ERROR_NOT_FOUND == err || CHIP_ERROR_UNKNOWN_RESOURCE_ID == err)
     {
         size = sizeof(kMqttPassword);
-        assert(Provision::kMaxMqttPasswordSize >= size);
         memcpy(config.password, kMqttPassword, size);
         err = CHIP_NO_ERROR;
     }
@@ -1015,7 +1011,6 @@ CHIP_ERROR MqttClient::LoadConfigFromStorage(MqttBroker & broker, MqttClientConf
     if (CHIP_ERROR_NOT_FOUND == err || CHIP_ERROR_UNKNOWN_RESOURCE_ID == err)
     {
         size = sizeof(kMqttTlsCaCertificate);
-        assert(Provision::kMaxBinarySize >= size);
         memcpy(config.tlsCaCert, kMqttTlsCaCertificate, size);
         err = CHIP_NO_ERROR;
     }
@@ -1026,7 +1021,6 @@ CHIP_ERROR MqttClient::LoadConfigFromStorage(MqttBroker & broker, MqttClientConf
     if (CHIP_ERROR_NOT_FOUND == err || CHIP_ERROR_UNKNOWN_RESOURCE_ID == err)
     {
         size = sizeof(kMqttTlsClientCertificate);
-        assert(Provision::kMaxBinarySize >= size);
         memcpy(config.clientCert, kMqttTlsClientCertificate, size);
         err = CHIP_NO_ERROR;
     }
@@ -1037,7 +1031,6 @@ CHIP_ERROR MqttClient::LoadConfigFromStorage(MqttBroker & broker, MqttClientConf
     if (CHIP_ERROR_NOT_FOUND == err || CHIP_ERROR_UNKNOWN_RESOURCE_ID == err)
     {
         size = sizeof(kMqttTlsClientKey);
-        assert(Provision::kMaxBinarySize >= size);
         memcpy(config.clientKey, kMqttTlsClientKey, size);
         err = CHIP_NO_ERROR;
     }
@@ -1049,7 +1042,6 @@ CHIP_ERROR MqttClient::LoadConfigFromStorage(MqttBroker & broker, MqttClientConf
     if (CHIP_ERROR_NOT_FOUND == err || CHIP_ERROR_UNKNOWN_RESOURCE_ID == err)
     {
         size = sizeof(kMqttBrokerEndpoint);
-        assert(Provision::kMaxServerAddressSize >= size);
         memcpy(broker.brokerEndpoint, kMqttBrokerEndpoint, size);
         err = CHIP_NO_ERROR;
     }

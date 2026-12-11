@@ -271,7 +271,6 @@ CHIP_ERROR HttpClient::LoadCredentialFromStorage(HttpClientConfig & config)
     if (CHIP_ERROR_NOT_FOUND == err || CHIP_ERROR_UNKNOWN_RESOURCE_ID == err)
     {
         size = sizeof(kHttpClientUsername);
-        assert(Provision::kMaxHttpsUsernameSize >= size);
         memcpy(config.username, kHttpClientUsername, size);
         err = CHIP_NO_ERROR;
     }
@@ -282,7 +281,6 @@ CHIP_ERROR HttpClient::LoadCredentialFromStorage(HttpClientConfig & config)
     if (CHIP_ERROR_NOT_FOUND == err || CHIP_ERROR_UNKNOWN_RESOURCE_ID == err)
     {
         size = sizeof(kHttpClientPassword);
-        assert(Provision::kMaxHttpsPasswordSize >= size);
         memcpy(config.password, kHttpClientPassword, size);
         err = CHIP_NO_ERROR;
     }
@@ -294,7 +292,6 @@ CHIP_ERROR HttpClient::LoadCredentialFromStorage(HttpClientConfig & config)
     if (CHIP_ERROR_NOT_FOUND == err || CHIP_ERROR_UNKNOWN_RESOURCE_ID == err)
     {
         size = sizeof(kHttpTlsCaCertificate) - 1;
-        assert(Provision::kMaxBinarySize >= size);
         memcpy(config.tlsCaCert, kHttpTlsCaCertificate, size);
         err = CHIP_NO_ERROR;
     }
@@ -755,10 +752,10 @@ CHIP_ERROR HttpClient::ResolveServerEndpoint()
     }
     else
 #endif // SL_MATTER_ENABLE_HTTPS_OTA_DEFAULT_VALUES
-    if (mPendingHost.tlsHostname == nullptr || mPendingHost.tlsHostname[0] == '\0')
-    {
-        mPendingHost.tlsHostname = mPendingHost.serverEndpoint;
-    }
+        if (mPendingHost.tlsHostname == nullptr || mPendingHost.tlsHostname[0] == '\0')
+        {
+            mPendingHost.tlsHostname = mPendingHost.serverEndpoint;
+        }
 
     return CHIP_NO_ERROR;
 }

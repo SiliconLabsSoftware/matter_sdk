@@ -475,6 +475,13 @@ private:
     static constexpr char kHttpTlsCaCertificate[] = SL_MATTER_HTTP_TLS_CA_CERTIFICATE;
     static constexpr char kHttpClientUsername[]   = SL_MATTER_HTTP_CLIENT_USERNAME;
     static constexpr char kHttpClientPassword[]   = SL_MATTER_HTTP_CLIENT_PASSWORD;
+
+    // check for overflow
+    using namespace chip::DeviceLayer::Silabs;
+    static_assert(sizeof(kHttpTlsHostname) <= Provision::kMaxServerAddressSize, "kHttpTlsHostname overflow");
+    static_assert(sizeof(kHttpTlsCaCertificate) <= Provision::kMaxBinarySize, "kHttpTlsCaCertificate overflow");
+    static_assert(sizeof(kHttpClientUsername) <= Provision::kMaxHttpsUsernameSize, "kHttpClientUsername overflow");
+    static_assert(sizeof(kHttpClientPassword) <= Provision::kMaxHttpsPasswordSize, "kHttpClientPassword overflow");
 #endif // SL_MATTER_ENABLE_HTTPS_OTA_DEFAULT_VALUES
 };
 

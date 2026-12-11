@@ -371,6 +371,17 @@ private:
     static constexpr char kMqttTlsCaCertificate[]     = SL_MATTER_MQTT_TLS_CA_CERTIFICATE;
     static constexpr char kMqttTlsClientCertificate[] = SL_MATTER_MQTT_TLS_CLIENT_CERTIFICATE;
     static constexpr char kMqttTlsClientKey[]         = SL_MATTER_MQTT_TLS_CLIENT_KEY;
+
+    // check for overflow
+    using namespace chip::DeviceLayer::Silabs;
+    static_assert(sizeof(kMqttBrokerEndpoint) <= Provision::kMaxServerAddressSize, "kMqttBrokerEndpoint overflow");
+    static_assert(sizeof(kMqttTlsHostname) <= Provision::kMaxServerAddressSize, "kMqttTlsHostname overflow");
+    static_assert(sizeof(kMqttTlsCaCertificate) <= Provision::kMaxBinarySize, "kMqttTlsCaCertificate overflow");
+    static_assert(sizeof(kMqttTlsClientCertificate) <= Provision::kMaxBinarySize, "kMqttTlsClientCertificate overflow");
+    static_assert(sizeof(kMqttTlsClientKey) <= Provision::kMaxBinarySize, "kMqttTlsClientKey overflow");
+    static_assert(sizeof(kMqttClientId) <= Provision::kMaxClientIdSize, "kMqttClientId overflow");
+    static_assert(sizeof(kMqttUsername) <= Provision::kMaxMqttUsernameSize, "kMqttUsername overflow");
+    static_assert(sizeof(kMqttPassword) <= Provision::kMaxMqttPasswordSize, "kMqttPassword overflow");
 #endif // SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES
 };
 
