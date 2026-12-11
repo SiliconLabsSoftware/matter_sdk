@@ -296,27 +296,28 @@ void MqttClient::FreeTlsContext()
 #if MQTT_USE_HOST_LWIP_TLS && MQTT_TLS_ENABLE
     if (mNetwork.tls != nullptr)
     {
-        if (mNetwork.tls->cert_ctx.cacert != nullptr)
-        {
-            free(mNetwork.tls->cert_ctx.cacert);
-            mNetwork.tls->cert_ctx.cacert = nullptr;
-        }
-        if (mNetwork.tls->cert_ctx.client_cert != nullptr)
-        {
-            free(mNetwork.tls->cert_ctx.client_cert);
-            mNetwork.tls->cert_ctx.client_cert = nullptr;
-        }
-        if (mNetwork.tls->cert_ctx.client_key != nullptr)
-        {
-            free(mNetwork.tls->cert_ctx.client_key);
-            mNetwork.tls->cert_ctx.client_key = nullptr;
-        }
         free(mNetwork.tls);
         mNetwork.tls = nullptr;
     }
-    if (mNetwork.tls_hostname != nullptr)
+    if (mTlsCaCert != nullptr)
     {
-        free(const_cast<char *>(mNetwork.tls_hostname));
+        free(mTlsCaCert);
+        mTlsCaCert = nullptr;
+    }
+    if (mTlsClientCert != nullptr)
+    {
+        free(mTlsClientCert);
+        mTlsClientCert = nullptr;
+    }
+    if (mTlsClientKey != nullptr)
+    {
+        free(mTlsClientKey);
+        mTlsClientKey = nullptr;
+    }
+    if (mTlsHostname != nullptr)
+    {
+        free(mTlsHostname);
+        mTlsHostname          = nullptr;
         mNetwork.tls_hostname = nullptr;
     }
 #endif // MQTT_USE_HOST_LWIP_TLS && MQTT_TLS_ENABLE
@@ -651,38 +652,58 @@ CHIP_ERROR MqttClient::ProcessConnect()
         const size_t caCertLen = PemCredentialLen(config.tlsCaCert, sizeof(config.tlsCaCert));
         if (caCertLen > 0)
         {
-            mNetwork.tls->cert_ctx.cacert = static_cast<uint8_t *>(malloc(caCertLen));
-            VerifyOrReturnError(mNetwork.tls->cert_ctx.cacert != nullptr, CHIP_ERROR_NO_MEMORY);
-            memcpy(mNetwork.tls->cert_ctx.cacert, config.tlsCaCert, caCertLen);
+            mTlsCaCert = static_cast<uint8_t *>(malloc(caCertLen));
+            if (mTlsCaCert == nullptr)
+            {
+                FreeTlsContext();
+                return CHIP_ERROR_NO_MEMORY;
+            }
+            memcpy(mTlsCaCert, config.tlsCaCert, caCertLen);
+            mNetwork.tls->cert_ctx.cacert     = mTlsCaCert;
             mNetwork.tls->cert_ctx.cacert_len = caCertLen;
         }
 
         const size_t clientCertLen = PemCredentialLen(config.clientCert, sizeof(config.clientCert));
         if (clientCertLen > 0)
         {
-            mNetwork.tls->cert_ctx.client_cert = static_cast<uint8_t *>(malloc(clientCertLen));
-            VerifyOrReturnError(mNetwork.tls->cert_ctx.client_cert != nullptr, CHIP_ERROR_NO_MEMORY);
-            memcpy(mNetwork.tls->cert_ctx.client_cert, config.clientCert, clientCertLen);
+            mTlsClientCert = static_cast<uint8_t *>(malloc(clientCertLen));
+            if (mTlsClientCert == nullptr)
+            {
+                FreeTlsContext();
+                return CHIP_ERROR_NO_MEMORY;
+            }
+            memcpy(mTlsClientCert, config.clientCert, clientCertLen);
+            mNetwork.tls->cert_ctx.client_cert     = mTlsClientCert;
             mNetwork.tls->cert_ctx.client_cert_len = clientCertLen;
         }
 
         const size_t clientKeyLen = PemCredentialLen(config.clientKey, sizeof(config.clientKey));
         if (clientKeyLen > 0)
         {
-            mNetwork.tls->cert_ctx.client_key = static_cast<uint8_t *>(malloc(clientKeyLen));
-            VerifyOrReturnError(mNetwork.tls->cert_ctx.client_key != nullptr, CHIP_ERROR_NO_MEMORY);
-            memcpy(mNetwork.tls->cert_ctx.client_key, config.clientKey, clientKeyLen);
+            mTlsClientKey = static_cast<uint8_t *>(malloc(clientKeyLen));
+            if (mTlsClientKey == nullptr)
+            {
+                FreeTlsContext();
+                return CHIP_ERROR_NO_MEMORY;
+            }
+            memcpy(mTlsClientKey, config.clientKey, clientKeyLen);
+            mNetwork.tls->cert_ctx.client_key     = mTlsClientKey;
             mNetwork.tls->cert_ctx.client_key_len = clientKeyLen;
         }
 
-        char * tlsHostname = static_cast<char *>(malloc(sizeof(broker.tlsHostname)));
-        VerifyOrReturnError(tlsHostname != nullptr, CHIP_ERROR_NO_MEMORY);
-        strcpy(tlsHostname, broker.tlsHostname);
+        const size_t hostnameLen = strnlen(broker.tlsHostname, sizeof(broker.tlsHostname) - 1);
+        mTlsHostname             = static_cast<char *>(malloc(hostnameLen + 1));
+        if (mTlsHostname == nullptr)
+        {
+            FreeTlsContext();
+            return CHIP_ERROR_NO_MEMORY;
+        }
+        memcpy(mTlsHostname, broker.tlsHostname, hostnameLen);
+        mTlsHostname[hostnameLen] = '\0';
 
-        if (NetworkSetTlsHostname(&mNetwork, tlsHostname) != 0)
+        if (NetworkSetTlsHostname(&mNetwork, mTlsHostname) != 0)
         {
             ChipLogError(DeviceLayer, "MQTT invalid TLS hostname");
-            free(tlsHostname);
             FreeTlsContext();
             return CHIP_ERROR_INVALID_ARGUMENT;
         }

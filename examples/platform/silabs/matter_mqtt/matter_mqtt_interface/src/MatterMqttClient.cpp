@@ -104,6 +104,8 @@ void MatterMqttClient::ResetReconnectState()
     if (sReconnectTimer != nullptr)
     {
         (void) osTimerStop(sReconnectTimer);
+        (void) osTimerDelete(sReconnectTimer);
+        sReconnectTimer = nullptr;
     }
 }
 

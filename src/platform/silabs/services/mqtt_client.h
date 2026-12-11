@@ -335,6 +335,12 @@ private:
 
     Client mClient{};
     Network mNetwork{};
+#if MQTT_USE_HOST_LWIP_TLS && MQTT_TLS_ENABLE
+    uint8_t * mTlsCaCert     = nullptr;
+    uint8_t * mTlsClientCert = nullptr;
+    uint8_t * mTlsClientKey  = nullptr;
+    char * mTlsHostname      = nullptr;
+#endif
     uint8_t mTxBuffer[MQTT_CLIENT_TX_BUFFER_SIZE];
     uint8_t mRxBuffer[MQTT_CLIENT_RX_BUFFER_SIZE];
 
