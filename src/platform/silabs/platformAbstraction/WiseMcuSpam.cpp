@@ -303,6 +303,7 @@ void SilabsPlatform::SoftwareReset()
     status = sl_net_deinit(SL_NET_WIFI_CLIENT_INTERFACE);
     VerifyOrReturn(status == SL_STATUS_OK,
                    ChipLogError(DeviceLayer, "sl_net_deinit failed: 0x%lx", static_cast<unsigned long>(status)));
+    //TO DO: Delay should be removed after SDK changes ref:SI91X-22891 and MATTER-7299
     osDelay(500); // To ensure the NWP interface is down before resetting the SoC.
     sl_si91x_soc_nvic_reset();
 }
