@@ -569,26 +569,26 @@ CHIP_ERROR MqttClient::ProcessConnect()
     auto configPtr = Platform::MakeUnique<MqttClientConfig>();
     VerifyOrReturnError(brokerPtr != nullptr && configPtr != nullptr, CHIP_ERROR_NO_MEMORY);
 
-    MqttBroker & _broker       = *brokerPtr;
-    MqttClientConfig & _config = *configPtr;
+    MqttBroker & broker       = *brokerPtr;
+    MqttClientConfig & config = *configPtr;
 
     // load default values from storage or compile time
-    VerifyOrReturnError(LoadConfigFromStorage(_broker, _config) == CHIP_NO_ERROR, CHIP_ERROR_INTERNAL);
+    VerifyOrReturnError(LoadConfigFromStorage(broker, config) == CHIP_NO_ERROR, CHIP_ERROR_INTERNAL);
 
     // delegate to the user to load user config
-    VerifyOrReturnError(LoadUserConfig(_broker, _config) == CHIP_NO_ERROR, CHIP_ERROR_INTERNAL);
+    VerifyOrReturnError(LoadUserConfig(broker, config) == CHIP_NO_ERROR, CHIP_ERROR_INTERNAL);
 
-    VerifyOrReturnError(_broker.brokerEndpoint[0] != '\0', CHIP_ERROR_INVALID_ARGUMENT);
-    VerifyOrReturnError(_broker.brokerPort != 0, CHIP_ERROR_INVALID_ARGUMENT);
+    VerifyOrReturnError(broker.brokerEndpoint[0] != '\0', CHIP_ERROR_INVALID_ARGUMENT);
+    VerifyOrReturnError(broker.brokerPort != 0, CHIP_ERROR_INVALID_ARGUMENT);
 
     sl_ip_address_t serverIp = { 0 };
     serverIp.type            = SL_IPV4; // Set the server IP address type to IPv4
 
     // brokerEndpoint may be an IPv4 literal or a hostname.
-    if (sl_net_inet_addr(_broker.brokerEndpoint, reinterpret_cast<uint32_t *>(&serverIp.ip.v4.value)) == SL_STATUS_OK)
+    if (sl_net_inet_addr(broker.brokerEndpoint, reinterpret_cast<uint32_t *>(&serverIp.ip.v4.value)) == SL_STATUS_OK)
     {
         // if the broker endpoint is an IPv4 literal, use it directly
-        ChipLogDetail(DeviceLayer, "[MQTT] using broker IP %s", _broker.brokerEndpoint);
+        ChipLogDetail(DeviceLayer, "[MQTT] using broker IP %s", broker.brokerEndpoint);
     }
     else
     {
@@ -597,59 +597,59 @@ CHIP_ERROR MqttClient::ProcessConnect()
         constexpr uint8_t kDnsInitialTimeoutSec = 5;
         constexpr uint8_t kDnsRetryCount        = 1;
 
-        const sl_status_t status = sl_net_dns_resolve_hostname_v2(_broker.brokerEndpoint, kDnsInitialTimeoutSec, kDnsRetryCount,
+        const sl_status_t status = sl_net_dns_resolve_hostname_v2(broker.brokerEndpoint, kDnsInitialTimeoutSec, kDnsRetryCount,
                                                                   SL_NET_DNS_TYPE_IPV4, &serverIp);
         if (status != SL_STATUS_OK)
         {
-            ChipLogError(DeviceLayer, "[MQTT] DNS resolve failed for %s: 0x%" PRIx32, _broker.brokerEndpoint,
+            ChipLogError(DeviceLayer, "[MQTT] DNS resolve failed for %s: 0x%" PRIx32, broker.brokerEndpoint,
                          static_cast<uint32_t>(status));
             return CHIP_ERROR_INTERNAL;
         }
 
-        ChipLogDetail(DeviceLayer, "[MQTT] resolved %s -> %u.%u.%u.%u", _broker.brokerEndpoint, serverIp.ip.v4.bytes[0],
+        ChipLogDetail(DeviceLayer, "[MQTT] resolved %s -> %u.%u.%u.%u", broker.brokerEndpoint, serverIp.ip.v4.bytes[0],
                       serverIp.ip.v4.bytes[1], serverIp.ip.v4.bytes[2], serverIp.ip.v4.bytes[3]);
     }
 
-    ChipLogDetail(DeviceLayer, "[MQTT] connecting to broker %s port %u (TLS=%s)", _broker.brokerEndpoint, _broker.brokerPort,
-                  _config.useTls ? "yes" : "no");
+    ChipLogDetail(DeviceLayer, "[MQTT] connecting to broker %s port %u (TLS=%s)", broker.brokerEndpoint, broker.brokerPort,
+                  config.useTls ? "yes" : "no");
 
 #if MQTT_USE_HOST_LWIP_TLS && MQTT_TLS_ENABLE
-    if (_config.useTls)
+    if (config.useTls)
     {
         // if the TLS hostname is not set, use the broker endpoint
-        if (_broker.tlsHostname[0] == '\0')
+        if (broker.tlsHostname[0] == '\0')
         {
-            memcpy(_broker.tlsHostname, _broker.brokerEndpoint, sizeof(_broker.tlsHostname));
+            memcpy(broker.tlsHostname, broker.brokerEndpoint, sizeof(broker.tlsHostname));
         }
-        ChipLogDetail(DeviceLayer, "[MQTT] using TLS hostname %s", _broker.tlsHostname);
+        ChipLogDetail(DeviceLayer, "[MQTT] using TLS hostname %s", broker.tlsHostname);
 
         FreeTlsContext();
         mNetwork.tls = static_cast<mqtt_tls_context_t *>(malloc(sizeof(mqtt_tls_context_t)));
         VerifyOrReturnError(mNetwork.tls != nullptr, CHIP_ERROR_NO_MEMORY);
         memset(mNetwork.tls, 0, sizeof(mqtt_tls_context_t));
 
-        const size_t caCertLen = PemCredentialLen(_config.tlsCaCert, sizeof(_config.tlsCaCert));
+        const size_t caCertLen = PemCredentialLen(config.tlsCaCert, sizeof(config.tlsCaCert));
         if (caCertLen > 0)
         {
-            mNetwork.tls->cert_ctx.cacert     = const_cast<uint8_t *>(_config.tlsCaCert);
+            mNetwork.tls->cert_ctx.cacert     = const_cast<uint8_t *>(config.tlsCaCert);
             mNetwork.tls->cert_ctx.cacert_len = caCertLen;
         }
 
-        const size_t clientCertLen = PemCredentialLen(_config.clientCert, sizeof(_config.clientCert));
+        const size_t clientCertLen = PemCredentialLen(config.clientCert, sizeof(config.clientCert));
         if (clientCertLen > 0)
         {
-            mNetwork.tls->cert_ctx.client_cert     = const_cast<uint8_t *>(_config.clientCert);
+            mNetwork.tls->cert_ctx.client_cert     = const_cast<uint8_t *>(config.clientCert);
             mNetwork.tls->cert_ctx.client_cert_len = clientCertLen;
         }
 
-        const size_t clientKeyLen = PemCredentialLen(_config.clientKey, sizeof(_config.clientKey));
+        const size_t clientKeyLen = PemCredentialLen(config.clientKey, sizeof(config.clientKey));
         if (clientKeyLen > 0)
         {
-            mNetwork.tls->cert_ctx.client_key     = const_cast<uint8_t *>(_config.clientKey);
+            mNetwork.tls->cert_ctx.client_key     = const_cast<uint8_t *>(config.clientKey);
             mNetwork.tls->cert_ctx.client_key_len = clientKeyLen;
         }
 
-        if (NetworkSetTlsHostname(&mNetwork, _broker.tlsHostname) != 0)
+        if (NetworkSetTlsHostname(&mNetwork, broker.tlsHostname) != 0)
         {
             ChipLogError(DeviceLayer, "MQTT invalid TLS hostname");
             FreeTlsContext();
@@ -660,7 +660,7 @@ CHIP_ERROR MqttClient::ProcessConnect()
 
     const int netStatus =
         sl_paho_network_connect(&mNetwork, SL_PAHO_NETWORK_FLAG_IPV4, reinterpret_cast<char *>(serverIp.ip.v4.bytes),
-                                _broker.brokerPort, _broker.clientPort, _config.useTls);
+                                broker.brokerPort, broker.clientPort, config.useTls);
     if (netStatus != SUCCESS)
     {
         ChipLogError(DeviceLayer, "%s (%d)", GetNetworkErrorString(netStatus), netStatus);
@@ -671,22 +671,22 @@ CHIP_ERROR MqttClient::ProcessConnect()
     ChipLogDetail(DeviceLayer, "[MQTT] TCP/TLS connection established");
 
     MQTTPacket_connectData connectData = MQTTPacket_connectData_initializer;
-    connectData.willFlag               = _config.willEnable ? 1 : 0;
-    connectData.will.topicName.cstring = const_cast<char *>(_config.willTopic);
-    connectData.will.message.cstring   = const_cast<char *>(_config.willMessage);
-    connectData.will.qos               = ToPahoQos(_config.willQoS);
-    connectData.will.retained          = _config.willRetained ? 1 : 0;
-    connectData.MQTTVersion            = _config.mqttVersion;
-    connectData.clientID.cstring       = const_cast<char *>(_config.clientId);
-    connectData.username.cstring       = (_config.username[0] != '\0') ? _config.username : nullptr;
-    connectData.password.cstring       = (_config.password[0] != '\0') ? _config.password : nullptr;
-    connectData.keepAliveInterval      = _config.keepAliveIntervalSec;
-    connectData.cleansession           = _config.cleanSession ? 1 : 0;
+    connectData.willFlag               = config.willEnable ? 1 : 0;
+    connectData.will.topicName.cstring = const_cast<char *>(config.willTopic);
+    connectData.will.message.cstring   = const_cast<char *>(config.willMessage);
+    connectData.will.qos               = ToPahoQos(config.willQoS);
+    connectData.will.retained          = config.willRetained ? 1 : 0;
+    connectData.MQTTVersion            = config.mqttVersion;
+    connectData.clientID.cstring       = const_cast<char *>(config.clientId);
+    connectData.username.cstring       = (config.username[0] != '\0') ? config.username : nullptr;
+    connectData.password.cstring       = (config.password[0] != '\0') ? config.password : nullptr;
+    connectData.keepAliveInterval      = config.keepAliveIntervalSec;
+    connectData.cleansession           = config.cleanSession ? 1 : 0;
 
-    pubQoS                = _config.pubQoS;
-    subQoS                = _config.subQoS;
-    mIdleYieldTimeoutMs   = _config.idleYieldTimeoutMs;
-    mKeepAliveIntervalSec = _config.keepAliveIntervalSec;
+    pubQoS                = config.pubQoS;
+    subQoS                = config.subQoS;
+    mIdleYieldTimeoutMs   = config.idleYieldTimeoutMs;
+    mKeepAliveIntervalSec = config.keepAliveIntervalSec;
 
     const int mqttStatus = MQTTConnect(&mClient, &connectData);
     if (mqttStatus != SUCCESS)
