@@ -270,7 +270,7 @@ CHIP_ERROR HttpClient::LoadCredentialFromStorage(HttpClientConfig & config)
 #if defined(SL_MATTER_ENABLE_HTTPS_OTA_DEFAULT_VALUES) && (SL_MATTER_ENABLE_HTTPS_OTA_DEFAULT_VALUES)
     if (CHIP_ERROR_NOT_FOUND == err || CHIP_ERROR_UNKNOWN_RESOURCE_ID == err)
     {
-        size = sizeof(kHttpClientUsername);
+        size = strnlen(kHttpClientUsername, sizeof(kHttpClientUsername));
         memcpy(config.username, kHttpClientUsername, size);
         err = CHIP_NO_ERROR;
     }
@@ -283,7 +283,7 @@ CHIP_ERROR HttpClient::LoadCredentialFromStorage(HttpClientConfig & config)
 #if defined(SL_MATTER_ENABLE_HTTPS_OTA_DEFAULT_VALUES) && (SL_MATTER_ENABLE_HTTPS_OTA_DEFAULT_VALUES)
     if (CHIP_ERROR_NOT_FOUND == err || CHIP_ERROR_UNKNOWN_RESOURCE_ID == err)
     {
-        size = sizeof(kHttpClientPassword);
+        size = strnlen(kHttpClientPassword, sizeof(kHttpClientPassword));
         memcpy(config.password, kHttpClientPassword, size);
         err = CHIP_NO_ERROR;
     }
