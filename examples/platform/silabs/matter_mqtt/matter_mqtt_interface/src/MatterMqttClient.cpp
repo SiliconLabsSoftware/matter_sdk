@@ -189,6 +189,7 @@ void MatterMqttClient::OnConnectDone(CHIP_ERROR result, void * /* context */)
     if (result == CHIP_NO_ERROR)
     {
         ResetReconnectState();
+        sMqttClient.SetConnectionStatusCallback(OnConnectionStatusChange, nullptr);
 #if defined(SL_MATTER_ENABLE_MQTT_BRIDGE) && SL_MATTER_ENABLE_MQTT_BRIDGE
         sMqttClient.SetSubscriptionCallback(MqttInboundDispatcher, nullptr);
         LogErrorOnFailure(MatterMqttBridge::Init(sMqttClient, gPlatformMqttBridgeConfig));
@@ -199,6 +200,19 @@ void MatterMqttClient::OnConnectDone(CHIP_ERROR result, void * /* context */)
     VerifyOrReturn(ConnectivityMgr().IsWiFiStationConnected(),
                    ChipLogProgress(DeviceLayer, "MatterMqttClient: skip reconnect; Wi-Fi down"));
     ScheduleConnectRetry();
+}
+
+void MatterMqttClient::OnConnectionStatusChange(CHIP_ERROR error, void * /* context */)
+{
+    ChipLogDetail(DeviceLayer, "MatterMqttClient: OnConnectionStatusChange: %" CHIP_ERROR_FORMAT, error.Format());
+    if (error == CHIP_ERROR_TIMEOUT)
+    {
+#if defined(SL_MATTER_ENABLE_MQTT_BRIDGE) && SL_MATTER_ENABLE_MQTT_BRIDGE
+        MatterMqttBridge::Shutdown();
+#endif // SL_MATTER_ENABLE_MQTT_BRIDGE
+        ChipLogError(DeviceLayer, "MatterMqttClient: connection timeout; scheduling reconnect");
+        ScheduleConnectRetry();
+    }
 }
 
 void MatterMqttClient::OnDisconnectDone(CHIP_ERROR result, void * /* context */)

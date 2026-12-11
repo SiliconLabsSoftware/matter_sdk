@@ -160,6 +160,12 @@ bool MqttClient::IsBusy() const
     return HasQueuedMessages();
 }
 
+void MqttClient::SetConnectionStatusCallback(ConnectionStatusCallback callback, void * context)
+{
+    mConnectionStatusCallback        = callback;
+    mConnectionStatusCallbackContext = context;
+}
+
 void MqttClient::SetSubscriptionCallback(MqttSubscriptionCallback callback, void * context)
 {
     mMessageCallback        = callback;
@@ -457,6 +463,12 @@ void MqttClient::IdleYield()
         if (err != CHIP_NO_ERROR)
         {
             ChipLogError(DeviceLayer, "[MQTT] idle yield disconnect failed: %" CHIP_ERROR_FORMAT, err.Format());
+        }
+
+        if (mConnectionStatusCallback != nullptr)
+        {
+            // returning a timeout error since the idle yield failed
+            mConnectionStatusCallback(CHIP_ERROR_TIMEOUT, mConnectionStatusCallbackContext);
         }
     }
 }
