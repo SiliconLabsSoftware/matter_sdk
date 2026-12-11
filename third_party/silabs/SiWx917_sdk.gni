@@ -119,7 +119,6 @@ template("siwx917_sdk") {
       "${wifi_sdk_root}/components/device/silabs/si91x/mcu/hal/sli_hal_si91x/inc",
       "${wifi_sdk_root}/components/sli_buffer_manager/inc",
       "${wifi_sdk_root}/components/sli_buffer_manager/inc/si91x",
-      "${wifi_sdk_root}/components/device/silabs/si91x/mcu/drivers/service/memory_manager/inc",
       "${wifi_sdk_root}/components/sli_event_engine/inc",
       "${wifi_sdk_root}/components/sli_routing_utility/inc",
 
@@ -154,14 +153,17 @@ template("siwx917_sdk") {
       "${efr32_sdk_root}/platform_core/platform/middleware/glib/dmd",
       "${wifi_sdk_root}/components/device/silabs/si91x/mcu/drivers/hardware_drivers/memlcd/inc",
       "${wifi_sdk_root}/components/device/silabs/si91x/mcu/drivers/hardware_drivers/memlcd/inc/memlcd_917",
-      "${wifi_sdk_root}/components/device/silabs/si91x/mcu/drivers/service/sleeptimer/inc",
       "${wifi_sdk_root}/components/device/silabs/si91x/mcu/drivers/unified_api/inc",
       "${efr32_sdk_root}/boards/hardware/driver/memlcd/src/ls013b7dh03",
       "${efr32_sdk_root}/platform_core/platform/service/sl_main/inc",
       "${efr32_sdk_root}/platform_core/platform/service/sl_main/src",
+
+      # Platform sleeptimer headers (with SL_CODE_CLASSIFY) must precede wifi_sdk's
+      # sli_sleeptimer_hal.h copy, which lacks classification attributes.
       "${efr32_sdk_root}/platform_core/platform/service/sleeptimer/inc",
       "${efr32_sdk_root}/platform_core/platform/service/sleeptimer/config",
       "${efr32_sdk_root}/platform_core/platform/service/sleeptimer/src",
+      "${wifi_sdk_root}/components/device/silabs/si91x/mcu/drivers/service/sleeptimer/inc",
 
       "${efr32_sdk_root}/platform_core/platform/service/iostream/inc",
       "${wifi_sdk_root}/components/device/silabs/si91x/mcu/drivers/hardware_drivers/button/inc",
@@ -234,7 +236,7 @@ template("siwx917_sdk") {
     defines += [
       "__STARTUP_CLEAR_BSS=1",
       "HARD_FAULT_LOG_ENABLE",
-      "SL_HEAP_SIZE=32768",
+      "SL_HEAP_SIZE=0",
       "SL_WIFI=1",
       "CCP_SI917_BRINGUP=1",
       "SL_COMPONENT_CATALOG_PRESENT=1",
@@ -291,6 +293,23 @@ template("siwx917_sdk") {
       "SL_CODE_COMPONENT_CORE=core",
       "SL_CODE_COMPONENT_SLEEPTIMER=sleeptimer",
       "SL_CODE_COMPONENT_PSEC_OSAL=psec_osal",
+      "SL_CODE_COMPONENT_FREERTOS_KERNEL=freertos_kernel",
+      "SL_CODE_COMPONENT_MEMORY_MANAGER=memory_manager",
+      "SL_CODE_COMPONENT_SI91X_TICKLESS=si91x_tickless",
+      "SL_CODE_COMPONENT_SI91X_WIRELESS=si91x_wireless",
+      "SL_CODE_COMPONENT_SLEEPTIMER_SI91X=sleeptimer_si91x",
+      "SL_CODE_COMPONENT_CMSIS_UDMA=cmsis_udma",
+      "SL_CODE_COMPONENT_RSILIB_CHIP=rsilib_chip",
+      "SL_CODE_COMPONENT_RSILIB_SYSRTC=rsilib_sysrtc",
+      "SL_CODE_COMPONENT_SLI_ROUTING_UTILITY=sli_routing_utility",
+      "SL_CODE_COMPONENT_SLI_SI91X_WIFI_CMD_ENGINE=sli_si91x_wifi_cmd_engine",
+      "SL_CODE_COMPONENT_SLI_HAL_SI91X=sli_hal_si91x",
+      "SL_CODE_COMPONENT_SILABS_LWIP_CORE=silabs_lwip_core",
+      "SL_CODE_COMPONENT_LWIP=silabs_lwip_core",
+      "SL_CODE_COMPONENT_RSILIB_EGPIO=rsilib_egpio",
+      "SL_CODE_COMPONENT_SL_CLOCK_MANAGER=sl_clock_manager",
+      "SL_CODE_COMPONENT_SL_POWER_MANAGER=sl_power_manager",
+      "SL_CODE_COMPONENT_SYSTEMLEVEL_PLL=systemlevel_pll",
       "SLI_SI91X_MCU_EXTERNAL_LDO_FOR_PSRAM=1",
       "CLOCK_ROMDRIVER_PRESENT=1",
       "ULPSS_CLOCK_ROMDRIVER_PRESENT=1",
@@ -299,8 +318,10 @@ template("siwx917_sdk") {
       "TIMER_ROMDRIVER_PRESENT=1",
       "UDMA_ROMDRIVER_PRESENT=1",
       "PLL_ROMDRIVER_PRESENT=1",
-      "SL_CODE_COMPONENT_FREERTOS_KERNEL=freertos_kernel",
-      "SLI_CODE_CLASSIFICATION_DISABLE=1",
+
+      # Enable classified *timecritical* sections into text_ram (WC/SLC model).
+      # GCC_USE_USED: keep sections under LTO + trigger startup copy_functions_to_ram().
+      "SLI_CODE_CLASSIFICATION_GCC_USE_USED=1",
       "SL_MATTER_GN_BUILD=1",
       "SUPPORT_CPLUSPLUS=1",
       "SLI_SI91X_LWIP_HOSTED_NETWORK_STACK=1",
@@ -861,8 +882,8 @@ template("siwx917_sdk") {
       "${efr32_sdk_root}/freertos/kernel/croutine.c",
       "${efr32_sdk_root}/freertos/kernel/event_groups.c",
       "${efr32_sdk_root}/freertos/kernel/list.c",
-      "${efr32_sdk_root}/freertos/kernel/portable/GCC/ARM_CM4F/port.c",
-      "${efr32_sdk_root}/freertos/kernel/portable/MemMang/heap_4.c",
+      "${efr32_sdk_root}/freertos/kernel/portable/MemMang/heap_3.c",
+      "${efr32_sdk_root}/freertos/kernel/portable/SiliconLabs/SiWx91X/port.c",
       "${efr32_sdk_root}/freertos/kernel/queue.c",
       "${efr32_sdk_root}/freertos/kernel/stream_buffer.c",
       "${efr32_sdk_root}/freertos/kernel/tasks.c",
@@ -878,7 +899,6 @@ template("siwx917_sdk") {
       "${wifi_sdk_root}/components/device/silabs/si91x/mcu/drivers/hardware_drivers/button/src/sl_si91x_button.c",
       "${wifi_sdk_root}/components/device/silabs/si91x/mcu/drivers/service/clock_manager/src/sl_si91x_clock_manager.c",
       "${wifi_sdk_root}/components/device/silabs/si91x/mcu/drivers/service/clock_manager/src/sli_si91x_clock_manager.c",
-      "${wifi_sdk_root}/components/device/silabs/si91x/mcu/drivers/service/memory_manager/src/sl_si91x_memory_manager.c",
       "${wifi_sdk_root}/components/device/silabs/si91x/mcu/drivers/service/nvm3/src/sl_si91x_nvm3_hal_flash.c",
       "${wifi_sdk_root}/components/device/silabs/si91x/mcu/hal/sli_hal_si91x/src/sli_hal_si91x.c",
       "${wifi_sdk_root}/components/device/silabs/si91x/wireless/sli_si91x_wifi_command_engine/src/sli_si91x_wifi_command_engine.c",
@@ -892,10 +912,14 @@ template("siwx917_sdk") {
 
       # sl memory manager
       "${efr32_sdk_root}/platform_core/platform/service/mem_pool/src/sl_mem_pool.c",
+      "${efr32_sdk_root}/platform_core/platform/service/memory_manager/src/sl_memory_manager.c",
       "${efr32_sdk_root}/platform_core/platform/service/memory_manager/src/sl_memory_manager_cpp.cpp",
+      "${efr32_sdk_root}/platform_core/platform/service/memory_manager/src/sl_memory_manager_dynamic_reservation.c",
       "${efr32_sdk_root}/platform_core/platform/service/memory_manager/src/sl_memory_manager_pool.c",
       "${efr32_sdk_root}/platform_core/platform/service/memory_manager/src/sl_memory_manager_pool_common.c",
-      "${efr32_sdk_root}/platform_core/platform/service/memory_manager/src/sl_memory_manager_redirect.c",
+      "${efr32_sdk_root}/platform_core/platform/service/memory_manager/src/sl_memory_manager_region.c",
+      "${efr32_sdk_root}/platform_core/platform/service/memory_manager/src/sl_memory_manager_retarget.c",
+      "${efr32_sdk_root}/platform_core/platform/service/memory_manager/src/sli_memory_manager_common.c",
 
       # iostream
       "${efr32_sdk_root}/platform_core/platform/service/iostream/src/sl_iostream.c",
