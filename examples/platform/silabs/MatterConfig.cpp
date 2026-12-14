@@ -558,8 +558,8 @@ bool sWatchdogDisabledForSleep = false;
 
 extern "C" void sl_matter_watchdog_pre_sleep(void)
 {
-    // Same instance selection as the Watchdog Manager HAL.
-#if defined(WDOG_PRESENT) && (WDOG_COUNT > 1)
+    // Use the correct watchdog instance based on the watchdog count and on the clock selector.
+#if defined(WDOG_PRESENT) && (WDOG_COUNT > 1) && (defined(_CMU_WDOG1CLKCTRL_MASK) || !defined(_CMU_WDOG0CLKCTRL_MASK))
     WDOG_TypeDef * const sWatchdog = WDOG1;
 #else
     WDOG_TypeDef * const sWatchdog = WDOG0;
