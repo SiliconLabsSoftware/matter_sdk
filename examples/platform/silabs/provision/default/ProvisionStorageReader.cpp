@@ -61,6 +61,24 @@ ProvisionStorageReader & ProvisionStorageReader::GetInstance()
 
 namespace {
 
+#if defined(SL_COMMON_TOKEN_MANAGER_ENABLE_UPGRADABLE_TOKENS) && defined(_SILICON_LABS_32B_SERIES_3)
+CHIP_ERROR ReadUpgradableToken(uint32_t token, uint32_t max_size, SilabsConfig::Key size_key, MutableByteSpan & value)
+{
+    uint32_t size  = 0;
+    CHIP_ERROR err = SilabsConfig::ReadConfigValue(size_key, size);
+    VerifyOrReturnError(err != CHIP_DEVICE_ERROR_CONFIG_NOT_FOUND, CHIP_ERROR_NOT_FOUND);
+    ReturnErrorOnFailure(err);
+    VerifyOrReturnError(size > 0 && size <= max_size, CHIP_ERROR_INVALID_ARGUMENT);
+    VerifyOrReturnError(size <= value.size(), CHIP_ERROR_BUFFER_TOO_SMALL);
+
+    const sl_status_t status = sl_token_manager_get_data(token, value.data(), size);
+    VerifyOrReturnError(status != SL_STATUS_NOT_FOUND && status != SL_STATUS_NOT_INITIALIZED, CHIP_ERROR_NOT_FOUND);
+    VerifyOrReturnError(status == SL_STATUS_OK, CHIP_ERROR_INTERNAL);
+    value.reduce_size(size);
+    return CHIP_NO_ERROR;
+}
+#endif // SL_COMMON_TOKEN_MANAGER_ENABLE_UPGRADABLE_TOKENS && _SILICON_LABS_32B_SERIES_3
+
 #ifdef SL_COMMON_TOKEN_MANAGER_ENABLE_STATIC_TOKENS
 /**
  * Reads a certificate stored as a Common Token Manager static secure token.
@@ -298,7 +316,16 @@ CHIP_ERROR ProvisionStorageReader::GetFirmwareInformation(MutableByteSpan & valu
 
 CHIP_ERROR ProvisionStorageReader::GetCertificationDeclaration(MutableByteSpan & value)
 {
+#if defined(SL_COMMON_TOKEN_MANAGER_ENABLE_UPGRADABLE_TOKENS) && defined(_SILICON_LABS_32B_SERIES_3)
+    CHIP_ERROR err = ReadUpgradableToken(SilabsConfig::kUtKey_CD, Internal::kMatterSstMaxSize_CD,
+                                         SilabsConfig::kConfigKey_Creds_CD_Size, value);
 #ifdef SL_COMMON_TOKEN_MANAGER_ENABLE_STATIC_TOKENS
+    if (CHIP_ERROR_NOT_FOUND == err)
+    {
+        err = ReadStaticSecureToken(SilabsConfig::kSstKey_CD, SilabsConfig::kConfigKey_Creds_CD_Size, value);
+    }
+#endif
+#elif defined(SL_COMMON_TOKEN_MANAGER_ENABLE_STATIC_TOKENS)
     CHIP_ERROR err = ReadStaticSecureToken(SilabsConfig::kSstKey_CD, SilabsConfig::kConfigKey_Creds_CD_Size, value);
 #else
     CHIP_ERROR err = ReadFileByKey(SilabsConfig::kConfigKey_Creds_CD_Offset, SilabsConfig::kConfigKey_Creds_CD_Size, value);
@@ -320,7 +347,16 @@ CHIP_ERROR ProvisionStorageReader::GetCertificationDeclaration(MutableByteSpan &
 
 CHIP_ERROR ProvisionStorageReader::GetProductAttestationIntermediateCert(MutableByteSpan & value)
 {
+#if defined(SL_COMMON_TOKEN_MANAGER_ENABLE_UPGRADABLE_TOKENS) && defined(_SILICON_LABS_32B_SERIES_3)
+    CHIP_ERROR err = ReadUpgradableToken(SilabsConfig::kUtKey_PAI, Internal::kMatterSstMaxSize_PAI,
+                                         SilabsConfig::kConfigKey_Creds_PAI_Size, value);
 #ifdef SL_COMMON_TOKEN_MANAGER_ENABLE_STATIC_TOKENS
+    if (CHIP_ERROR_NOT_FOUND == err)
+    {
+        err = ReadStaticSecureToken(SilabsConfig::kSstKey_PAI, SilabsConfig::kConfigKey_Creds_PAI_Size, value);
+    }
+#endif
+#elif defined(SL_COMMON_TOKEN_MANAGER_ENABLE_STATIC_TOKENS)
     CHIP_ERROR err = ReadStaticSecureToken(SilabsConfig::kSstKey_PAI, SilabsConfig::kConfigKey_Creds_PAI_Size, value);
 #else
     CHIP_ERROR err = ReadFileByKey(SilabsConfig::kConfigKey_Creds_PAI_Offset, SilabsConfig::kConfigKey_Creds_PAI_Size, value);
@@ -342,7 +378,16 @@ CHIP_ERROR ProvisionStorageReader::GetProductAttestationIntermediateCert(Mutable
 
 CHIP_ERROR ProvisionStorageReader::GetDeviceAttestationCert(MutableByteSpan & value)
 {
+#if defined(SL_COMMON_TOKEN_MANAGER_ENABLE_UPGRADABLE_TOKENS) && defined(_SILICON_LABS_32B_SERIES_3)
+    CHIP_ERROR err = ReadUpgradableToken(SilabsConfig::kUtKey_DAC, Internal::kMatterSstMaxSize_DAC,
+                                         SilabsConfig::kConfigKey_Creds_DAC_Size, value);
 #ifdef SL_COMMON_TOKEN_MANAGER_ENABLE_STATIC_TOKENS
+    if (CHIP_ERROR_NOT_FOUND == err)
+    {
+        err = ReadStaticSecureToken(SilabsConfig::kSstKey_DAC, SilabsConfig::kConfigKey_Creds_DAC_Size, value);
+    }
+#endif
+#elif defined(SL_COMMON_TOKEN_MANAGER_ENABLE_STATIC_TOKENS)
     CHIP_ERROR err = ReadStaticSecureToken(SilabsConfig::kSstKey_DAC, SilabsConfig::kConfigKey_Creds_DAC_Size, value);
 #else
     CHIP_ERROR err = ReadFileByKey(SilabsConfig::kConfigKey_Creds_DAC_Offset, SilabsConfig::kConfigKey_Creds_DAC_Size, value);

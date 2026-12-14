@@ -220,6 +220,37 @@ CHIP_ERROR WriteStaticSecureTokenData(ProvisionStorageWriter & store, uint32_t t
 #endif // SL_PROVISION_GENERATOR && _SILICON_LABS_32B_SERIES_2
 }
 
+#if defined(SL_COMMON_TOKEN_MANAGER_ENABLE_UPGRADABLE_TOKENS) && defined(_SILICON_LABS_32B_SERIES_3)
+CHIP_ERROR WriteUpgradableToken(uint32_t token, uint32_t max_size, SilabsConfig::Key offset_key, SilabsConfig::Key size_key,
+                                const ByteSpan & value)
+{
+    VerifyOrReturnError(!value.empty() && value.size() <= max_size, CHIP_ERROR_INVALID_ARGUMENT);
+
+    const size_t size = RoundNearest(value.size(), 4);
+    VerifyOrReturnError(size <= max_size, CHIP_ERROR_INVALID_ARGUMENT);
+    Platform::ScopedMemoryBuffer<uint8_t> buffer;
+    VerifyOrReturnError(buffer.Alloc(size).Get() != nullptr, CHIP_ERROR_NO_MEMORY);
+    memcpy(buffer.Get(), value.data(), value.size());
+    memset(buffer.Get() + value.size(), 0xFF, size - value.size());
+
+    sl_status_t status = sl_token_manager_set_data(token, buffer.Get(), static_cast<uint32_t>(size));
+    if (SL_STATUS_FULL == status || SL_STATUS_NO_MORE_RESOURCE == status)
+    {
+        ChipLogError(DeviceLayer, "Upgradable token storage is full");
+        return CHIP_ERROR_NO_MEMORY;
+    }
+    if (status != SL_STATUS_OK)
+    {
+        ChipLogError(DeviceLayer, "Upgradable token 0x%08x write failed: 0x%04lx", (unsigned) token, (unsigned long) status);
+        return CHIP_ERROR_INTERNAL;
+    }
+
+    ReturnErrorOnFailure(SilabsConfig::WriteConfigValue(size_key, static_cast<uint32_t>(value.size())));
+    RETURN_SAFELY_IGNORED SilabsConfig::ClearConfigValue(offset_key);
+    return CHIP_NO_ERROR;
+}
+#endif // SL_COMMON_TOKEN_MANAGER_ENABLE_UPGRADABLE_TOKENS && _SILICON_LABS_32B_SERIES_3
+
 /**
  * Stores a certificate as a static secure token and records its length in NVM3.
  * The legacy offset key is removed last: it designates the raw flash location the reader must use.
@@ -352,7 +383,10 @@ CHIP_ERROR ProvisionStorageWriter::SetFirmwareInformation(const ByteSpan & value
 
 CHIP_ERROR ProvisionStorageWriter::SetCertificationDeclaration(const ByteSpan & value)
 {
-#ifdef SL_COMMON_TOKEN_MANAGER_ENABLE_STATIC_TOKENS
+#if defined(SL_COMMON_TOKEN_MANAGER_ENABLE_UPGRADABLE_TOKENS) && defined(_SILICON_LABS_32B_SERIES_3)
+    return WriteUpgradableToken(SilabsConfig::kUtKey_CD, Internal::kMatterSstMaxSize_CD, SilabsConfig::kConfigKey_Creds_CD_Offset,
+                                SilabsConfig::kConfigKey_Creds_CD_Size, value);
+#elif defined(SL_COMMON_TOKEN_MANAGER_ENABLE_STATIC_TOKENS)
     return WriteStaticSecureToken(*this, SilabsConfig::kSstKey_CD, SilabsConfig::kConfigKey_Creds_CD_Offset,
                                   SilabsConfig::kConfigKey_Creds_CD_Size, value);
 #else
@@ -363,7 +397,10 @@ CHIP_ERROR ProvisionStorageWriter::SetCertificationDeclaration(const ByteSpan & 
 
 CHIP_ERROR ProvisionStorageWriter::SetProductAttestationIntermediateCert(const ByteSpan & value)
 {
-#ifdef SL_COMMON_TOKEN_MANAGER_ENABLE_STATIC_TOKENS
+#if defined(SL_COMMON_TOKEN_MANAGER_ENABLE_UPGRADABLE_TOKENS) && defined(_SILICON_LABS_32B_SERIES_3)
+    return WriteUpgradableToken(SilabsConfig::kUtKey_PAI, Internal::kMatterSstMaxSize_PAI,
+                                SilabsConfig::kConfigKey_Creds_PAI_Offset, SilabsConfig::kConfigKey_Creds_PAI_Size, value);
+#elif defined(SL_COMMON_TOKEN_MANAGER_ENABLE_STATIC_TOKENS)
     return WriteStaticSecureToken(*this, SilabsConfig::kSstKey_PAI, SilabsConfig::kConfigKey_Creds_PAI_Offset,
                                   SilabsConfig::kConfigKey_Creds_PAI_Size, value);
 #else
@@ -374,7 +411,10 @@ CHIP_ERROR ProvisionStorageWriter::SetProductAttestationIntermediateCert(const B
 
 CHIP_ERROR ProvisionStorageWriter::SetDeviceAttestationCert(const ByteSpan & value)
 {
-#ifdef SL_COMMON_TOKEN_MANAGER_ENABLE_STATIC_TOKENS
+#if defined(SL_COMMON_TOKEN_MANAGER_ENABLE_UPGRADABLE_TOKENS) && defined(_SILICON_LABS_32B_SERIES_3)
+    return WriteUpgradableToken(SilabsConfig::kUtKey_DAC, Internal::kMatterSstMaxSize_DAC,
+                                SilabsConfig::kConfigKey_Creds_DAC_Offset, SilabsConfig::kConfigKey_Creds_DAC_Size, value);
+#elif defined(SL_COMMON_TOKEN_MANAGER_ENABLE_STATIC_TOKENS)
     return WriteStaticSecureToken(*this, SilabsConfig::kSstKey_DAC, SilabsConfig::kConfigKey_Creds_DAC_Offset,
                                   SilabsConfig::kConfigKey_Creds_DAC_Size, value);
 #else

@@ -219,6 +219,13 @@ public:
     static constexpr Key kSstKey_CD  = SilabsStaticSecureToken(kMatterSstId_CD, kMatterSstMaxSize_CD);
 #endif // SL_COMMON_TOKEN_MANAGER_ENABLE_STATIC_TOKENS
 
+#if defined(SL_COMMON_TOKEN_MANAGER_ENABLE_UPGRADABLE_TOKENS) && defined(_SILICON_LABS_32B_SERIES_3)
+    // Upgradable tokens for Series 3 certificates (allows overwriting via factory-data OTA).
+    static constexpr Key kUtKey_DAC = SL_TOKEN_GET_UPGRADABLE_TOKEN(SL_TOKEN_UPGRADABLE_MATTER_DOMAIN | 0x00);
+    static constexpr Key kUtKey_PAI = SL_TOKEN_GET_UPGRADABLE_TOKEN(SL_TOKEN_UPGRADABLE_MATTER_DOMAIN | 0x01);
+    static constexpr Key kUtKey_CD  = SL_TOKEN_GET_UPGRADABLE_TOKEN(SL_TOKEN_UPGRADABLE_MATTER_DOMAIN | 0x02);
+#endif // SL_COMMON_TOKEN_MANAGER_ENABLE_UPGRADABLE_TOKENS && _SILICON_LABS_32B_SERIES_3
+
     // Matter Config Keys
     static constexpr Key kConfigKey_ServiceConfig      = SilabsConfigKey(kMatterConfig_KeyBase, 0x01);
     static constexpr Key kConfigKey_PairedAccountId    = SilabsConfigKey(kMatterConfig_KeyBase, 0x02);
