@@ -786,6 +786,29 @@ def write_piecemeal_ota(args: argparse.Namespace, manifest: OTAFileManifest) -> 
     finally:
         cleanup_temp_dir()
 
+def extract_images(path: str, output_dir: str | None) -> None:
+    """Parse a Piecemeal OTA and write each TLV image to its own file.
+
+    Note: Encrypted payloads are written as ciphertext.
+    """
+    manifest = parse_manifest(path)
+
+    tlvs = manifest.tlvs()
+    if not tlvs:
+        raise ValueError("Source image has no firmware TLVs to extract.")
+
+    out_dir = output_dir or os.path.dirname(os.path.abspath(path))
+    os.makedirs(out_dir, exist_ok=True)
+    prefix = os.path.splitext(os.path.basename(path))[0]
+
+    for tlv in tlvs:
+        tag_name = tlv.tag.short_name
+        out_path = os.path.join(out_dir, f"{prefix}_{tag_name}_v{tlv.version}.bin")
+        payload = bytes(tlv.image)
+        with open(out_path, "wb") as out_file:
+            out_file.write(payload)
+        log.info("Wrote %s (%d bytes)", out_path, len(payload))
+
 def add_create_parser(subcommands, common: argparse.ArgumentParser) -> None:
     """Register the create subcommand."""
     subcommands.add_parser(
@@ -834,6 +857,27 @@ def add_show_parser(subcommands, common: argparse.ArgumentParser) -> None:
         help="Path to Piecemeal OTA image file",
     )
 
+def add_extract_parser(subcommands, common: argparse.ArgumentParser) -> None:
+    """Register the extract subcommand."""
+    extract_parser = subcommands.add_parser(
+        "extract",
+        help=(
+            "Extract firmware image payloads from a Piecemeal OTA file "
+            "(encrypted payloads are written as ciphertext)"
+        ),
+        parents=[common],
+    )
+    extract_parser.add_argument(
+        "image_file",
+        help="Path to Piecemeal OTA image file",
+    )
+    extract_parser.add_argument(
+        "-d",
+        "--output-dir",
+        metavar="DIR",
+        help="Directory for extracted files. Defaults to the input file's directory.",
+    )
+
 def main(argv: list[str] | None = None) -> None:
     common = common_parser()
     parser = argparse.ArgumentParser(
@@ -844,6 +888,7 @@ def main(argv: list[str] | None = None) -> None:
     add_create_parser(subcommands, common)
     add_modify_parser(subcommands, common)
     add_show_parser(subcommands, common)
+    add_extract_parser(subcommands, common)
 
     args = parser.parse_args(argv)
     set_logger(args.verbose)
@@ -873,6 +918,9 @@ def main(argv: list[str] | None = None) -> None:
             ota_image_tool.show_header(args)
             manifest = parse_manifest(args.image_file)
             log.info("%s", manifest)
+
+        elif args.subcommand == "extract":
+            extract_images(args.image_file, args.output_dir)
 
     except Exception as err:
         log.error("%s", err)
