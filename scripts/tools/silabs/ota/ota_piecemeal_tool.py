@@ -48,7 +48,7 @@ import sys
 import tempfile
 from dataclasses import dataclass, field
 from enum import IntEnum
-from typing import ClassVar
+from typing import BinaryIO, ClassVar
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../../../src/app"))
 import ota_image_tool  # noqa: E402
@@ -168,6 +168,14 @@ class FWUVersionDependency:
         tag, minimum_version = struct.unpack_from(cls.FORMAT, data, offset)
         return cls(tag=FWUTypeTags(tag), minimum_version=minimum_version)
 
+    @classmethod
+    def from_file(cls, file: BinaryIO) -> FWUVersionDependency:
+        """Parse one dependency from the current position in `file`."""
+        data = file.read(cls.SIZE)
+        if len(data) < cls.SIZE:
+            raise ValueError("Truncated FWUVersionDependency.")
+        return cls.from_bytes(data)
+
 @dataclass
 class FWUHeaderTlv:
     """Firmware update entry in the manifest.
@@ -208,7 +216,33 @@ class FWUHeaderTlv:
             self.dependency_count,
         ) + b"".join(bytes(dependency) for dependency in self.dependencies)
 
-    
+    @classmethod
+    def from_file(cls, file: BinaryIO) -> FWUHeaderTlv:
+        """Parse one TLV descriptor from the current position in `file`."""
+        offset = file.tell()
+        fixed = file.read(cls.FIXED_SIZE)
+        if len(fixed) < cls.FIXED_SIZE:
+            raise ValueError(f"Truncated TLV fixed fields at offset {offset}.")
+
+        tag_value, length, tlv_version, ota_offset, dependency_count = struct.unpack(
+            cls.FIXED_FORMAT, fixed
+        )
+
+        try:
+            tag = FWUTypeTags(tag_value)
+        except ValueError as err:
+            raise ValueError(f"Unknown FWUTypeTags value 0x{tag_value:02X} at offset {offset}.") from err
+
+        dependencies = [FWUVersionDependency.from_file(file) for _ in range(dependency_count)]
+        return cls(
+            tag=tag,
+            length=length,
+            version=tlv_version,
+            image=Image(path=file.name, source_offset=ota_offset, size=length),
+            ota_offset=ota_offset,
+            dependencies=dependencies,
+        )
+
     def __str__(self) -> str:
         lines = [
             f"length:     {self.length}",
@@ -297,12 +331,94 @@ class OTAFileManifest:
 
         return "\n".join(lines)
 
+    @classmethod
+    def from_file(cls, file: BinaryIO) -> OTAFileManifest:
+        """Parse an OTAFileManifest from the current position in `file`."""
+        piecemeal_base = file.tell()
+        path = file.name
+        file_size = os.path.getsize(path)
+
+        file_header = file.read(cls.HEADER_SIZE)
+        if len(file_header) < cls.HEADER_SIZE:
+            raise ValueError(
+                f"Payload too short for piecemeal header ({len(file_header)} < {cls.HEADER_SIZE})."
+            )
+
+        multi_fwu_id, version, manifest_len = struct.unpack(cls.HEADER_FORMAT, file_header)
+        if multi_fwu_id != cls.MULTI_FWU_ID:
+            raise ValueError(
+                f"Not a Silabs piecemeal payload (magic 0x{multi_fwu_id:08X}, "
+                f"expected 0x{cls.MULTI_FWU_ID:08X})."
+            )
+        if version != cls.FORMAT_VERSION:
+            raise ValueError(
+                f"Unsupported piecemeal manifest version {version}, "
+                f"expected {cls.FORMAT_VERSION}."
+            )
+        if manifest_len < cls.HEADER_SIZE:
+            raise ValueError(f"Invalid manifest_len {manifest_len}.")
+
+        manifest_end = piecemeal_base + manifest_len
+        if manifest_end > file_size:
+            raise ValueError(
+                f"Invalid manifest_len {manifest_len} for file size {file_size} "
+                f"(piecemeal starts at {piecemeal_base})."
+            )
+
+        manifest = cls()
+        previous_tag: FWUTypeTags | None = None
+        while file.tell() < manifest_end:
+            tlv = FWUHeaderTlv.from_file(file)
+            if file.tell() > manifest_end:
+                raise ValueError(
+                    f"TLV extends past manifest_len ({file.tell() - piecemeal_base} > {manifest_len})."
+                )
+            if previous_tag is not None and tlv.tag.value < previous_tag.value:
+                raise ValueError(
+                    f"Malformed input Piecemeal OTA file. TLV tags must be grouped in increasing order "
+                    f"(saw {tlv.tag.name} after {previous_tag.name})."
+                )
+
+            image_end = tlv.image.source_offset + tlv.image.size
+            if tlv.image.source_offset < manifest_end or image_end > file_size:
+                raise ValueError(
+                    f"TLV {tlv.tag.name} image range [{tlv.image.source_offset}, {image_end}) is "
+                    f"outside '{path}' (size {file_size}, manifest ends at {manifest_end})."
+                )
+
+            previous_tag = tlv.tag
+            manifest.add(tlv)
+
+        if manifest.manifest_len != manifest_len:
+            raise ValueError(
+                f"Manifest parse ended at {manifest.manifest_len}, "
+                f"expected manifest_len {manifest_len}."
+            )
+        return manifest
+
+def _matter_payload_offset(path: str) -> int:
+    """Byte offset of the piecemeal payload inside a Matter OTA image."""
+
+    class _ImageArgs:
+        pass
+
+    header_args = _ImageArgs()
+    header_args.image_file = path
+    return ota_image_tool.full_header_size(header_args)
+
 def _matter_header_size(args: argparse.Namespace, payload_size: int) -> int:
     """Byte length of the Matter OTA header for `args` and `payload_size`."""
     # Digest value is discarded, we just need to keep its size in mind when computing the header size.
     digest_size = hashlib.new(args.digest_algorithm).digest_size
     header_tlv = ota_image_tool.generate_header_tlv(args, payload_size, bytes(digest_size))
     return struct.calcsize(ota_image_tool.FIXED_HEADER_FORMAT) + len(header_tlv)
+
+def parse_manifest(path: str) -> OTAFileManifest:
+    """Build an OTAFileManifest from a Matter OTA Piecemeal image."""
+    with open(path, "rb") as f:
+        # Discard the Matter OTA header
+        f.seek(_matter_payload_offset(path))
+        return OTAFileManifest.from_file(f)
 
 def parse_cli_dependencies(deps_str: str | None) -> list[FWUVersionDependency]:
     """Parse a comma-separated `tag=version` list into FWUVersionDependency entries."""
@@ -584,6 +700,18 @@ def add_create_parser(subcommands, common: argparse.ArgumentParser) -> None:
         ],
     )
 
+def add_show_parser(subcommands, common: argparse.ArgumentParser) -> None:
+    """Register the show subcommand."""
+    show_parser = subcommands.add_parser(
+        "show",
+        help="Show Matter OTA header and Piecemeal manifest",
+        parents=[common],
+    )
+    show_parser.add_argument(
+        "image_file",
+        help="Path to Piecemeal OTA image file",
+    )
+
 def main(argv: list[str] | None = None) -> None:
     common = common_parser()
     parser = argparse.ArgumentParser(
@@ -592,6 +720,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     subcommands = parser.add_subparsers(dest="subcommand", title="valid subcommands", required=True)
     add_create_parser(subcommands, common)
+    add_show_parser(subcommands, common)
 
     args = parser.parse_args(argv)
     set_logger(args.verbose)
@@ -605,6 +734,11 @@ def main(argv: list[str] | None = None) -> None:
                     "(e.g. -app, -bl, -se, -cert)."
                 )
             write_piecemeal_ota(args, manifest)
+
+        elif args.subcommand == "show":
+            ota_image_tool.show_header(args)
+            manifest = parse_manifest(args.image_file)
+            log.info("%s", manifest)
 
     except Exception as err:
         log.error("%s", err)
