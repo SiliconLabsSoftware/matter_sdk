@@ -420,6 +420,31 @@ def parse_manifest(path: str) -> OTAFileManifest:
         f.seek(_matter_payload_offset(path))
         return OTAFileManifest.from_file(f)
 
+def fill_matter_ota_header_args_from_file(args: argparse.Namespace, path: str) -> None:
+    """Fetch Matter OTA header attributes from a file at the specified path."""
+    class _ImageArgs:
+        pass
+
+    header_args = _ImageArgs()
+    header_args.image_file = path
+    _magic, _total_size, _header_size, header_tlv = ota_image_tool.parse_header(header_args)
+
+    if getattr(args, "vendor_id", None) is None:
+        args.vendor_id = header_tlv[ota_image_tool.HeaderTag.VENDOR_ID]
+    if getattr(args, "product_id", None) is None:
+        args.product_id = header_tlv[ota_image_tool.HeaderTag.PRODUCT_ID]
+    if getattr(args, "digest_algorithm", None) is None:
+        digest_type = header_tlv[ota_image_tool.HeaderTag.DIGEST_TYPE]
+        args.digest_algorithm = next(
+            key for key, value in ota_image_tool.DIGEST_ALGORITHM_ID.items() if value == digest_type
+        )
+    if getattr(args, "min_version", None) is None and ota_image_tool.HeaderTag.MIN_VERSION in header_tlv:
+        args.min_version = header_tlv[ota_image_tool.HeaderTag.MIN_VERSION]
+    if getattr(args, "max_version", None) is None and ota_image_tool.HeaderTag.MAX_VERSION in header_tlv:
+        args.max_version = header_tlv[ota_image_tool.HeaderTag.MAX_VERSION]
+    if getattr(args, "release_notes", None) is None and ota_image_tool.HeaderTag.RELEASE_NOTES_URL in header_tlv:
+        args.release_notes = header_tlv[ota_image_tool.HeaderTag.RELEASE_NOTES_URL]
+
 def parse_cli_dependencies(deps_str: str | None) -> list[FWUVersionDependency]:
     """Parse a comma-separated `tag=version` list into FWUVersionDependency entries."""
     if not deps_str:
@@ -525,7 +550,7 @@ def common_parser() -> argparse.ArgumentParser:
     return parser
 
 def output_paths_parser() -> argparse.ArgumentParser:
-    """Parent parser for -o/-d output paths.
+    """Parent parser for -o/-d shared by create and modify.
 
     Paths are named options (not positionals) so -app/-bl/-se/-cert with
     nargs='+' cannot consume them.
@@ -551,7 +576,7 @@ def output_paths_parser() -> argparse.ArgumentParser:
     return parser
 
 def firmware_input_parser() -> argparse.ArgumentParser:
-    """Parent parser for -app/-bl/-se/-cert firmware inputs."""
+    """Parent parser for -app/-bl/-se/-cert shared by create and modify."""
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument(
         "-app",
@@ -612,10 +637,11 @@ def firmware_input_parser() -> argparse.ArgumentParser:
     return parser
 
 def matter_ota_parser(*, create: bool = False) -> argparse.ArgumentParser:
-    """Parent parser for Matter OTA header fields.
+    """Parent parser for Matter OTA header fields shared by create and modify.
 
-    `-vn` / `-vs` are always required. `-v` / `-p` / `-da` are required when
-    `create` is true. `-mi` / `-ma` / `-rn` are always optional.
+    `-vn` / `-vs` are always required. `-v` / `-p` / `-da` are required for
+    create, and optional for modify (filled from the source image when omitted).
+    `-mi` / `-ma` / `-rn` are always optional.
     """
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument(
@@ -700,6 +726,27 @@ def add_create_parser(subcommands, common: argparse.ArgumentParser) -> None:
         ],
     )
 
+def add_modify_parser(subcommands, common: argparse.ArgumentParser) -> None:
+    """Register the modify subcommand."""
+    modify_parser = subcommands.add_parser(
+        "modify",
+        help="Add firmware TLVs to an existing Piecemeal OTA image",
+        parents=[
+            common,
+            matter_ota_parser(),
+            output_paths_parser(),
+            firmware_input_parser(),
+        ],
+    )
+    modify_parser.add_argument(
+        "-i",
+        "--input",
+        dest="input_file",
+        required=True,
+        metavar="PATH",
+        help="Path to the source Piecemeal OTA image",
+    )
+
 def add_show_parser(subcommands, common: argparse.ArgumentParser) -> None:
     """Register the show subcommand."""
     show_parser = subcommands.add_parser(
@@ -720,6 +767,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     subcommands = parser.add_subparsers(dest="subcommand", title="valid subcommands", required=True)
     add_create_parser(subcommands, common)
+    add_modify_parser(subcommands, common)
     add_show_parser(subcommands, common)
 
     args = parser.parse_args(argv)
@@ -733,6 +781,17 @@ def main(argv: list[str] | None = None) -> None:
                     "Please specify at least one input option "
                     "(e.g. -app, -bl, -se, -cert)."
                 )
+            write_piecemeal_ota(args, manifest)
+
+        elif args.subcommand == "modify":
+            manifest = parse_manifest(args.input_file)
+            add_cli_firmware_entries(manifest, args)
+            if not manifest.tlvs():
+                raise ValueError(
+                    "Source image has no TLVs and no firmware inputs were provided "
+                    "(e.g. -app, -bl, -se, -cert)."
+                )
+            fill_matter_ota_header_args_from_file(args, args.input_file)
             write_piecemeal_ota(args, manifest)
 
         elif args.subcommand == "show":
