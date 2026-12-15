@@ -305,7 +305,7 @@ bool OnInboundMessage(chip::CharSpan topic, chip::ByteSpan payload)
     return true;
 }
 
-// Subscribe to matter/v1/{deviceId}/ep/+/cluster/+/cmd/+
+// Subscribe to matterv1/{nodeId}/+/+/cmd/+
 void SubscribeCommands()
 {
     DeviceMqttProfile * profile = sConfig.profile;
