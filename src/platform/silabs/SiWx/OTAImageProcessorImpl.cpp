@@ -251,7 +251,7 @@ void OTAImageProcessorImpl::HandleApply(intptr_t context)
         // Continue to deinit and reset even if this fails (e.g. the interface is already down).
         if (status != SL_STATUS_OK)
         {
-            ChipLogDetail(DeviceLayer, "sl_net_down failed: 0x%lx", static_cast<unsigned long>(status1));
+            ChipLogDetail(DeviceLayer, "sl_net_down failed: 0x%lx", static_cast<unsigned long>(status));
         }
 
         status = sl_net_deinit(SL_NET_WIFI_CLIENT_INTERFACE);

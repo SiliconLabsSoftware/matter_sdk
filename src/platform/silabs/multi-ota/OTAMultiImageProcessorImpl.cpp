@@ -32,6 +32,7 @@ static chip::DeviceLayer::Silabs::MultiOTA::OTAMultiImageProcessorImpl gImagePro
 
 extern "C" {
 #ifdef SLI_SI91X_MCU_INTERFACE
+#include "sl_net.h"
 #include "sl_si91x_driver.h"
 #include "sl_si91x_hal_soc_soft_reset.h"
 #include <platform/silabs/platformAbstraction/SilabsPlatform.h>
@@ -429,6 +430,21 @@ void OTAMultiImageProcessorImpl::HandleApply(intptr_t context)
     VerifyOrReturn(SilabsConfig::WriteConfigValue(SilabsConfig::kConfigKey_MatterUpdateReboot, true) == CHIP_NO_ERROR,
                    ChipLogError(SoftwareUpdate, "WriteConfigValue failed"));
 #ifdef SLI_SI91X_MCU_INTERFACE // 917 SoC reboot
+    // Bring the Wi-Fi client interface down before resetting the SoC.
+    sl_status_t status = sl_net_down(SL_NET_WIFI_CLIENT_INTERFACE);
+    // Continue to deinit and reset even if this fails (e.g. the interface is already down).
+    if (status != SL_STATUS_OK)
+    {
+        ChipLogDetail(DeviceLayer, "sl_net_down failed: 0x%lx", static_cast<unsigned long>(status));
+    }
+
+    status = sl_net_deinit(SL_NET_WIFI_CLIENT_INTERFACE);
+    if (status != SL_STATUS_OK)
+    {
+        ChipLogError(DeviceLayer, "sl_net_deinit failed: 0x%lx", static_cast<unsigned long>(status));
+    }
+    //TO DO: Delay should be removed after SDK changes ref:SI91X-22891 and MATTER-7299
+    osDelay(500); // To ensure the NWP interface is down before resetting the SoC.
     DeviceLayer::Silabs::GetPlatform().SoftwareReset();
 #else // EFR reboot
     WRAP_BL_DFU_CALL(bootloader_rebootAndInstall())
