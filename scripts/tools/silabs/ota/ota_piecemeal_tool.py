@@ -50,10 +50,16 @@ from dataclasses import dataclass, field
 from enum import IntEnum
 from typing import BinaryIO, ClassVar
 
+import crypto_utils
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../../../src/app"))
 import ota_image_tool  # noqa: E402
 
 log = logging.getLogger(__name__)
+
+DEFAULT_INITIALIZATION_VECTOR = "00000010111213141516171800000000"
+ENCRYPT_KEY_ENV = "OTA_PIECEMEAL_ENCRYPT_OTA_KEY"
+ENCRYPT_IV_ENV = "OTA_PIECEMEAL_OTA_ENCRYPT_INIT_VECTOR"
 
 # Keep all temporary files in a single directory for the current run.
 temp_dir: tempfile.TemporaryDirectory[str] | None = None
@@ -491,8 +497,40 @@ def parse_cli_image_input(entry: list[str]) -> tuple[str, int, list[FWUVersionDe
     dependencies = parse_cli_dependencies(entry[2] if len(entry) == 3 else None)
     return path, version, dependencies
 
+def encrypt_image_payload(
+    input_path: str, ota_key: str, iv: str, output_name: str
+) -> tuple[str, int]:
+    """AES-encrypt the image at `input_path` into a temp file named `output_name`.
+
+    Only the firmware image payload is encrypted; manifest and TLV descriptors
+    stay plaintext. Returns `(output_path, ciphertext_size)` including PKCS#7
+    padding in the size.
+    """
+    with open(input_path, "rb") as payload_file:
+        plaintext = payload_file.read()
+    encrypted = crypto_utils.encryptData(plaintext, ota_key, iv)
+    ciphertext = bytes(ord(byte) for byte in encrypted)
+    output_path = os.path.join(create_temp_dir(), output_name)
+    with open(output_path, "wb") as out_file:
+        out_file.write(ciphertext)
+    return output_path, len(ciphertext)
+
 def add_cli_firmware_entries(manifest: OTAFileManifest, args: argparse.Namespace) -> None:
-    """Add CLI firmware inputs (-bl/-app/-se/-cert) onto `manifest`."""
+    """Add CLI firmware inputs (-bl/-app/-se/-cert) onto `manifest`.
+
+    When an encrypt key is set (CLI or env), newly added image payloads are
+    encrypted before they are attached, so the TLV points to the encrypted
+    payload on disk.
+    """
+    encrypt_key = getattr(args, "encrypt_ota_key", None) or os.environ.get(ENCRYPT_KEY_ENV)
+    encrypt_iv = (
+        getattr(args, "encrypt_init_vector", None)
+        or os.environ.get(ENCRYPT_IV_ENV)
+        or DEFAULT_INITIALIZATION_VECTOR
+    )
+    if encrypt_key is not None:
+        log.info("Image encryption enabled")
+
     option_entries = (
         ("-bl", FWUTypeTags.kBootloader, args.bl_input_file),
         ("-app", FWUTypeTags.kApplication, args.app_input_file),
@@ -504,6 +542,14 @@ def add_cli_firmware_entries(manifest: OTAFileManifest, args: argparse.Namespace
             try:
                 path, version, dependencies = parse_cli_image_input(entry)
                 size = os.path.getsize(path)
+                if encrypt_key is not None:
+                    path, size = encrypt_image_payload(
+                        path,
+                        encrypt_key,
+                        encrypt_iv,
+                        f"ota_temp_piecemeal_{tag.short_name}_{version}_encrypt.bin",
+                    )
+
                 manifest.add(
                     FWUHeaderTlv(
                         tag=tag,
@@ -693,6 +739,33 @@ def matter_ota_parser(*, create: bool = False) -> argparse.ArgumentParser:
     parser.add_argument("-rn", "--release-notes", help="Release note URL")
     return parser
 
+def encryption_parser() -> argparse.ArgumentParser:
+    """Parent parser for encryption options shared by create and modify."""
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument(
+        "--encrypt-ota-key",
+        type=str,
+        metavar="KEY",
+        help=(
+            "AES key (32 hex chars = 16 bytes) used to encrypt newly added firmware "
+            "images. Falls back to env "
+            f"{ENCRYPT_KEY_ENV}. Prefer the env var over the CLI so the key is not "
+            "visible in process listings. On modify, payloads already in the input "
+            "OTA file are copied as-is."
+        ),
+    )
+    parser.add_argument(
+        "--encrypt-init-vector",
+        type=str,
+        metavar="INIT_VECTOR",
+        help=(
+            "AES initialization vector (32 hex chars = 16 bytes). Can be set using the "
+            f"{ENCRYPT_IV_ENV} environment variable. Defaults to {DEFAULT_INITIALIZATION_VECTOR} "
+            "if not set."
+        ),
+    )
+    return parser
+
 def write_piecemeal_ota(args: argparse.Namespace, manifest: OTAFileManifest) -> None:
     """Write the Matter OTA Header, Piecemeal OTA manifest and image payloads to the output file."""
     if args.output_dir is not None:
@@ -723,6 +796,7 @@ def add_create_parser(subcommands, common: argparse.ArgumentParser) -> None:
             matter_ota_parser(create=True),
             output_paths_parser(),
             firmware_input_parser(),
+            encryption_parser(),
         ],
     )
 
@@ -736,6 +810,7 @@ def add_modify_parser(subcommands, common: argparse.ArgumentParser) -> None:
             matter_ota_parser(),
             output_paths_parser(),
             firmware_input_parser(),
+            encryption_parser(),
         ],
     )
     modify_parser.add_argument(
