@@ -43,6 +43,21 @@ extern "C" {
 }
 #endif
 
+// default to DER format if not defined and not using default values
+#if !defined(SL_MATTER_MQTT_CERT_FORMAT_DER) && !defined(SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES)
+#define SL_MATTER_MQTT_CERT_FORMAT_DER 1
+#endif // SL_MATTER_MQTT_CERT_FORMAT_DER
+
+// default to PEM format if not defined and using default values
+#if !defined(SL_MATTER_MQTT_CERT_FORMAT_PEM) && defined(SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES)
+#define SL_MATTER_MQTT_CERT_FORMAT_PEM 1
+#endif // SL_MATTER_MQTT_CERT_FORMAT_PEM
+
+// error if both formats are defined
+#if SL_MATTER_MQTT_CERT_FORMAT_DER && SL_MATTER_MQTT_CERT_FORMAT_PEM
+#error "SL_MATTER_MQTT_CERT_FORMAT_DER and SL_MATTER_MQTT_CERT_FORMAT_PEM cannot be defined at the same time"
+#endif // SL_MATTER_MQTT_CERT_FORMAT_DER && SL_MATTER_MQTT_CERT_FORMAT_PEM
+
 // MQTT_USE_HOST_LWIP_TLS to use the host LwIP TLS context
 // making it MQTTs client else it will be a MQTT client
 #ifndef MQTT_USE_HOST_LWIP_TLS
@@ -110,8 +125,11 @@ struct MqttClientConfig
     MqttQoS subQoS    = MqttQoS::QoS1; ///< Default Subscribe QoS.
 
     uint8_t tlsCaCert[chip::DeviceLayer::Silabs::Provision::kMaxBinarySize + 1]  = { 0 };
+    size_t tlsCaCertLen = 0;
     uint8_t clientCert[chip::DeviceLayer::Silabs::Provision::kMaxBinarySize + 1] = { 0 };
+    size_t clientCertLen = 0;
     uint8_t clientKey[chip::DeviceLayer::Silabs::Provision::kMaxBinarySize + 1]  = { 0 };
+    size_t clientKeyLen = 0;
 };
 
 /**

@@ -47,12 +47,14 @@ namespace {
 // MQTT 3.1.1 SUBACK return code: subscription refused by broker (not a named Paho enum).
 constexpr int kMqttSubackFailure = 0x80;
 
+#if defined(SL_MATTER_MQTT_CERT_FORMAT_PEM) && SL_MATTER_MQTT_CERT_FORMAT_PEM
 // Empty string -> 0 (unused); otherwise include the trailing NUL for PEM parsers.
 size_t PemCredentialLen(const uint8_t * pem, size_t maxLen)
 {
     const size_t len = strnlen(reinterpret_cast<const char *>(pem), maxLen);
     return len == 0 ? 0 : len + 1; // +1 to include the trailing NUL
 }
+#endif // SL_MATTER_MQTT_CERT_FORMAT_PEM
 } // namespace
 
 CHIP_ERROR MqttClient::MapNetworkConnectStatus(int status)
@@ -649,7 +651,7 @@ CHIP_ERROR MqttClient::ProcessConnect()
         VerifyOrReturnError(mNetwork.tls != nullptr, CHIP_ERROR_NO_MEMORY);
         memset(mNetwork.tls, 0, sizeof(mqtt_tls_context_t));
 
-        const size_t caCertLen = PemCredentialLen(config.tlsCaCert, sizeof(config.tlsCaCert));
+        const size_t caCertLen = config.tlsCaCertLen;
         if (caCertLen > 0)
         {
             mTlsCaCert = static_cast<uint8_t *>(malloc(caCertLen));
@@ -663,7 +665,7 @@ CHIP_ERROR MqttClient::ProcessConnect()
             mNetwork.tls->cert_ctx.cacert_len = caCertLen;
         }
 
-        const size_t clientCertLen = PemCredentialLen(config.clientCert, sizeof(config.clientCert));
+        const size_t clientCertLen = config.clientCertLen;
         if (clientCertLen > 0)
         {
             mTlsClientCert = static_cast<uint8_t *>(malloc(clientCertLen));
@@ -677,7 +679,7 @@ CHIP_ERROR MqttClient::ProcessConnect()
             mNetwork.tls->cert_ctx.client_cert_len = clientCertLen;
         }
 
-        const size_t clientKeyLen = PemCredentialLen(config.clientKey, sizeof(config.clientKey));
+        const size_t clientKeyLen = config.clientKeyLen;
         if (clientKeyLen > 0)
         {
             mTlsClientKey = static_cast<uint8_t *>(malloc(clientKeyLen));
@@ -1083,6 +1085,11 @@ CHIP_ERROR MqttClient::LoadConfigFromStorage(MqttBroker & broker, MqttClientConf
 #endif // SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES
     VerifyOrReturnError(err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
                         ChipLogError(DeviceLayer, "[MQTT] failed to load root CA from storage: %" CHIP_ERROR_FORMAT, err.Format()));
+#if defined(SL_MATTER_MQTT_CERT_FORMAT_DER) && SL_MATTER_MQTT_CERT_FORMAT_DER
+    config.tlsCaCertLen = size;
+#elif defined(SL_MATTER_MQTT_CERT_FORMAT_PEM) && SL_MATTER_MQTT_CERT_FORMAT_PEM
+    config.tlsCaCertLen = PemCredentialLen(config.tlsCaCert, sizeof(config.tlsCaCert));
+#endif // SL_MATTER_MQTT_CERT_FORMAT_DER || SL_MATTER_MQTT_CERT_FORMAT_PEM
 
     err = storage.Get(Provision::kMqttClientCert, config.clientCert, sizeof(config.clientCert) - 1, size);
 #if defined(SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES) && (SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES)
@@ -1096,6 +1103,11 @@ CHIP_ERROR MqttClient::LoadConfigFromStorage(MqttBroker & broker, MqttClientConf
     VerifyOrReturnError(
         err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
         ChipLogError(DeviceLayer, "[MQTT] failed to load client cert from storage: %" CHIP_ERROR_FORMAT, err.Format()));
+#if defined(SL_MATTER_MQTT_CERT_FORMAT_DER) && SL_MATTER_MQTT_CERT_FORMAT_DER
+    config.clientCertLen = size;
+#elif defined(SL_MATTER_MQTT_CERT_FORMAT_PEM) && SL_MATTER_MQTT_CERT_FORMAT_PEM
+    config.clientCertLen = PemCredentialLen(config.clientCert, sizeof(config.clientCert));
+#endif // SL_MATTER_MQTT_CERT_FORMAT_DER || SL_MATTER_MQTT_CERT_FORMAT_PEM
 
     err = storage.Get(Provision::kMqttClientKey, config.clientKey, sizeof(config.clientKey) - 1, size);
 #if defined(SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES) && (SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES)
@@ -1109,6 +1121,11 @@ CHIP_ERROR MqttClient::LoadConfigFromStorage(MqttBroker & broker, MqttClientConf
     VerifyOrReturnError(
         err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
         ChipLogError(DeviceLayer, "[MQTT] failed to load client key from storage: %" CHIP_ERROR_FORMAT, err.Format()));
+#if defined(SL_MATTER_MQTT_CERT_FORMAT_DER) && SL_MATTER_MQTT_CERT_FORMAT_DER
+    config.clientKeyLen = size;
+#elif defined(SL_MATTER_MQTT_CERT_FORMAT_PEM) && SL_MATTER_MQTT_CERT_FORMAT_PEM
+    config.clientKeyLen = PemCredentialLen(config.clientKey, sizeof(config.clientKey));
+#endif // SL_MATTER_MQTT_CERT_FORMAT_DER || SL_MATTER_MQTT_CERT_FORMAT_PEM
 
     err = storage.Get(Provision::kMqttServerAddress, reinterpret_cast<uint8_t *>(broker.brokerEndpoint),
                       sizeof(broker.brokerEndpoint) - 1, size);
