@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import logging
 import os
 import struct
@@ -51,9 +52,12 @@ from enum import IntEnum
 from typing import BinaryIO, ClassVar
 
 import crypto_utils
+import jsonschema
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../../../src/app"))
 import ota_image_tool  # noqa: E402
+
+PIECEMEAL_SCHEMA_PATH = os.path.join(os.path.dirname(__file__), "ota_piecemeal.schema")
 
 log = logging.getLogger(__name__)
 
@@ -515,6 +519,73 @@ def encrypt_image_payload(
         out_file.write(ciphertext)
     return output_path, len(ciphertext)
 
+def add_json_firmware_entries(manifest: OTAFileManifest, args: argparse.Namespace) -> None:
+    """Load, schema-validate, and add firmware entries from args.json onto `manifest`.
+
+    When an encrypt key is set (CLI or env), newly added image payloads are
+    encrypted before they are attached, so the TLV points to the encrypted
+    payload on disk.
+    """
+    json_path = args.json
+    encrypt_key = getattr(args, "encrypt_ota_key", None) or os.environ.get(ENCRYPT_KEY_ENV)
+    encrypt_iv = (
+        getattr(args, "encrypt_init_vector", None)
+        or os.environ.get(ENCRYPT_IV_ENV)
+        or DEFAULT_INITIALIZATION_VECTOR
+    )
+    encrypt_payloads = encrypt_key is not None and args.subcommand != "show"
+    if encrypt_payloads:
+        log.info("Image encryption enabled")
+
+    with open(json_path, encoding="utf-8") as json_file:
+        data = json.load(json_file)
+    with open(PIECEMEAL_SCHEMA_PATH, encoding="utf-8") as schema_file:
+        schema = json.load(schema_file)
+    try:
+        jsonschema.validate(instance=data, schema=schema)
+    except jsonschema.ValidationError as err:
+        raise ValueError(f"Invalid Piecemeal OTA JSON '{json_path}': {err.message}") from err
+
+    base_dir = os.path.dirname(os.path.abspath(json_path))
+    for index, entry in enumerate(data["HeaderTLVs"]):
+        try:
+            tag = FWUTypeTags.from_short_name(entry["tag"])
+            version = int(entry["version"])
+
+            # FW path can be relative to JSON or absolute
+            path = entry["path"]
+            if not os.path.isabs(path):
+                path = os.path.normpath(os.path.join(base_dir, path))
+
+            dependencies = [
+                FWUVersionDependency(
+                    tag=FWUTypeTags.from_short_name(dep["tag"]),
+                    minimum_version=int(dep["minimum_version"]),
+                )
+                for dep in entry.get("dependencies", [])
+            ]
+
+            size = os.path.getsize(path)
+            if encrypt_payloads:
+                path, size = encrypt_image_payload(
+                    path,
+                    encrypt_key,
+                    encrypt_iv,
+                    f"ota_temp_piecemeal_{tag.short_name}_{version}_encrypt.bin",
+                )
+
+            manifest.add(
+                FWUHeaderTlv(
+                    tag=tag,
+                    length=size,
+                    version=version,
+                    image=Image(path=path, size=size),
+                    dependencies=dependencies,
+                )
+            )
+        except (ValueError, OSError, AssertionError, KeyError) as err:
+            raise ValueError(f"Invalid JSON HeaderTLVs[{index}]: {err}") from err
+
 def add_cli_firmware_entries(manifest: OTAFileManifest, args: argparse.Namespace) -> None:
     """Add CLI firmware inputs (-bl/-app/-se/-cert) onto `manifest`.
 
@@ -563,9 +634,11 @@ def add_cli_firmware_entries(manifest: OTAFileManifest, args: argparse.Namespace
                 raise ValueError(f"Invalid {option}: {err}") from err
 
 def create_manifest(args: argparse.Namespace) -> OTAFileManifest:
-    """Build an OTAFileManifest from create-command options."""
+    """Build an OTAFileManifest from create-command options and optional JSON."""
     manifest = OTAFileManifest()
     add_cli_firmware_entries(manifest, args)
+    if args.json is not None:
+        add_json_firmware_entries(manifest, args)
     return manifest
 
 def create_piecemeal_ota(manifest: OTAFileManifest) -> str:
@@ -592,6 +665,16 @@ def common_parser() -> argparse.ArgumentParser:
         "--verbose",
         action="store_true",
         help="Print verbose output.",
+    )
+    return parser
+
+def json_parser() -> argparse.ArgumentParser:
+    """Parent parser for --json (create, modify, show)."""
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument(
+        "--json",
+        metavar="PATH",
+        help="Path to a JSON file describing Piecemeal inputs",
     )
     return parser
 
@@ -817,6 +900,7 @@ def add_create_parser(subcommands, common: argparse.ArgumentParser) -> None:
         parents=[
             common,
             matter_ota_parser(create=True),
+            json_parser(),
             output_paths_parser(),
             firmware_input_parser(),
             encryption_parser(),
@@ -831,6 +915,7 @@ def add_modify_parser(subcommands, common: argparse.ArgumentParser) -> None:
         parents=[
             common,
             matter_ota_parser(),
+            json_parser(),
             output_paths_parser(),
             firmware_input_parser(),
             encryption_parser(),
@@ -849,12 +934,13 @@ def add_show_parser(subcommands, common: argparse.ArgumentParser) -> None:
     """Register the show subcommand."""
     show_parser = subcommands.add_parser(
         "show",
-        help="Show Matter OTA header and Piecemeal manifest",
-        parents=[common],
+        help="Show Matter OTA header and Piecemeal manifest, or a JSON description",
+        parents=[common, json_parser()],
     )
     show_parser.add_argument(
         "image_file",
-        help="Path to Piecemeal OTA image file",
+        nargs="?",
+        help="Path to Piecemeal OTA image file (omit when using --json)",
     )
 
 def add_extract_parser(subcommands, common: argparse.ArgumentParser) -> None:
@@ -899,25 +985,34 @@ def main(argv: list[str] | None = None) -> None:
             if not manifest.tlvs():
                 raise ValueError(
                     "Please specify at least one input option "
-                    "(e.g. -app, -bl, -se, -cert)."
+                    "(e.g. -app, -bl, -se, -cert, or --json)."
                 )
             write_piecemeal_ota(args, manifest)
 
         elif args.subcommand == "modify":
             manifest = parse_manifest(args.input_file)
             add_cli_firmware_entries(manifest, args)
+            if args.json is not None:
+                add_json_firmware_entries(manifest, args)
             if not manifest.tlvs():
                 raise ValueError(
                     "Source image has no TLVs and no firmware inputs were provided "
-                    "(e.g. -app, -bl, -se, -cert)."
+                    "(e.g. -app, -bl, -se, -cert, or --json)."
                 )
             fill_matter_ota_header_args_from_file(args, args.input_file)
             write_piecemeal_ota(args, manifest)
 
         elif args.subcommand == "show":
-            ota_image_tool.show_header(args)
-            manifest = parse_manifest(args.image_file)
-            log.info("%s", manifest)
+            if args.json is not None:
+                manifest = OTAFileManifest()
+                add_json_firmware_entries(manifest, args)
+                log.info("%s", manifest)
+            elif args.image_file is not None:
+                ota_image_tool.show_header(args)
+                manifest = parse_manifest(args.image_file)
+                log.info("%s", manifest)
+            else:
+                raise ValueError("show requires an image_file or --json.")
 
         elif args.subcommand == "extract":
             extract_images(args.image_file, args.output_dir)

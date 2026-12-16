@@ -1,0 +1,20 @@
+{
+    "HeaderTLVs": [
+        {
+            "tag": "bl",
+            "path": "./binaries/ext_flash_ota_entry_example.bin",
+            "version": 1
+        },
+        {
+            "tag": "app",
+            "path": "./binaries/ext_flash_ota_entry_example.bin",
+            "version": 2,
+            "dependencies": [
+                {
+                    "tag": "bl",
+                    "minimum_version": 1
+                }
+            ]
+        }
+    ]
+}
