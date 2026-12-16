@@ -424,7 +424,9 @@ CHIP_ERROR Initialize(uint32_t flash_addr, uint32_t flash_size)
 // Flushes `sTemporaryPage` to flash at PageAddress(sActivePageIndex) if the active page is
 // dirty, erasing the sector before writing and clearing `sDirty`. Called explicitly at the
 // end of a provisioning session and automatically by LoadPage() before switching away from
-// a dirty page.
+// a dirty page. The provisioning protocol calls it after every successful Write payload
+// (ProvisionProtocolV2.cpp, WriteCommand::OnPayloadDecoded); callers that use Set() directly
+// must call Commit() themselves, otherwise the update is lost on reset.
 CHIP_ERROR Commit()
 {
     if (Flash::sDirty && (Flash::sActivePage == Flash::sTemporaryPage))
