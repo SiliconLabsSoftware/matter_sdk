@@ -177,8 +177,7 @@ CHIP_ERROR Set(uint16_t id, Encoding::Buffer & in)
         // Only ActivateWrite() when the updated entry still fits on this page. Calling it
         // before a failed UpdateEntry() would leave sDirty set and cause LoadPage()/Commit()
         // to erase+rewrite an unmodified page (power-loss risk for unrelated credentials).
-        const bool fits_on_page =
-            (static_cast<size_t>(total - found.encoded_size) + in.Size()) <= kPageSize;
+        const bool fits_on_page = (static_cast<size_t>(total - found.encoded_size) + in.Size()) <= kPageSize;
         if (fits_on_page)
         {
             uint8_t * page = sActivePage;
@@ -481,7 +480,7 @@ CHIP_ERROR LoadPage(size_t index)
     if (sDirty && (index != sActivePageIndex))
     {
         ReturnErrorOnFailure(Commit());
-        // Commit() may have written to Flash, 
+        // Commit() may have written to Flash,
         // reset sDirty otherwise the next LoadPage() will write to Flash again.
         // if reading into sTemporaryPage failed early.
         sDirty = false;
