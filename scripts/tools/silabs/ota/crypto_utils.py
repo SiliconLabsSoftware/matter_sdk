@@ -438,7 +438,6 @@ def aParsePassKeyString(sPassKey):
             else:
                 lstu32Passkey[i] = int(lstStrPassKey[i], 10)
 
-    logger.info("\t-key: 0x%08X, 0x%08X, 0x%08X, 0x%08X", *lstu32Passkey[0:4])
     return struct.pack(">LLLL", lstu32Passkey[0],
                        lstu32Passkey[1],
                        lstu32Passkey[2],
@@ -462,8 +461,6 @@ def aParseNonce(sNonceValue):
             else:
                 lstu32Nonce[i] = int(lstStrNonce[i], 10)
 
-    logger.info("Nonce : 0x%08X, 0x%08X, 0x%08X, 0x%08X", *lstu32Nonce[0:4])
-
     return lstu32Nonce
 
 
@@ -480,10 +477,6 @@ def encryptData(sSrcData, sPassKey, aPassIv):
         ',' + "0x" + sIvString[16:24] + ',' + "0x" + sIvString[24:32]
     aNonce = aParseNonce(sPassString)
 
-    logger.info("Started Encrypting with key[%s] ......", sPassKey)
-
     encryptedData = encryptFlashData(aNonce, aPassKey, sSrcData, len(sSrcData))
-
-    logger.info("Done")
 
     return encryptedData
