@@ -481,9 +481,17 @@ CHIP_ERROR LoadPage(size_t index)
     if (sDirty && (index != sActivePageIndex))
     {
         ReturnErrorOnFailure(Commit());
+        // Commit() may have written to Flash, 
+        // reset sDirty otherwise the next LoadPage() will write to Flash again.
+        // if reading into sTemporaryPage failed early.
+        sDirty = false;
     }
 
 #if SLI_SI91X_MCU_INTERFACE
+    // Invalidate the cached page before reading into sTemporaryPage: a failed read may
+    // partially overwrite sTemporaryPage, so a subsequent LoadPage(sActivePageIndex) must
+    // not hit the early return and treat corrupted RAM as valid flash contents.
+    sInitialized             = false;
     const uint32_t address   = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(PageAddress(index)));
     const sl_status_t status = sl_si91x_command_to_read_common_flash(address, kPageSize, sTemporaryPage);
     VerifyOrReturnError(status == SL_STATUS_OK, CHIP_ERROR_READ_FAILED);
