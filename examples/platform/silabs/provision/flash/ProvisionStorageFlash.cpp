@@ -169,8 +169,6 @@ CHIP_ERROR Set(uint16_t id, Encoding::Buffer & in)
                 return err;
             }
             // Secondary pages may contain unformatted leftover flash data; treat as empty.
-            ChipLogProgress(DeviceLayer, "Ignoring unformatted provision flash page %u during lookup (err: %" CHIP_ERROR_FORMAT ")",
-                            static_cast<unsigned>(index), err.Format());
             continue;
         }
     }
@@ -290,8 +288,6 @@ CHIP_ERROR Get(uint16_t id, Encoding::Version2::Argument & arg)
                 return err;
             }
             // Secondary pages may contain unformatted leftover flash data; treat as empty.
-            ChipLogProgress(DeviceLayer, "Skipping unformatted provision flash page %u (err: %" CHIP_ERROR_FORMAT ")",
-                            static_cast<unsigned>(index), err.Format());
             err = CHIP_ERROR_NOT_FOUND;
         }
     }
