@@ -43,18 +43,18 @@ extern "C" {
 #define SL_MATTER_HTTP_TLS_HOSTNAME ""
 #endif
 
-// default to DER format if not defined and not using default values
-#if !defined(SL_MATTER_HTTPS_CERT_FORMAT_DER) && !(SL_MATTER_ENABLE_HTTPS_OTA_DEFAULT_VALUES)
-#define SL_MATTER_HTTPS_CERT_FORMAT_DER 1
-#endif // SL_MATTER_HTTPS_CERT_FORMAT_DER
-
-// default to PEM format if not defined and using default values
-#if !defined(SL_MATTER_HTTPS_CERT_FORMAT_PEM) && (SL_MATTER_ENABLE_HTTPS_OTA_DEFAULT_VALUES)
+// Default to PEM when using default values, otherwise DER.
+#if !defined(SL_MATTER_HTTPS_CERT_FORMAT_DER) && !defined(SL_MATTER_HTTPS_CERT_FORMAT_PEM)
+#if defined(SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES) && (SL_MATTER_ENABLE_MQTT_BRIDGE_DEFAULT_VALUES)
 #define SL_MATTER_HTTPS_CERT_FORMAT_PEM 1
-#endif // SL_MATTER_HTTPS_CERT_FORMAT_PEM
+#else
+#define SL_MATTER_HTTPS_CERT_FORMAT_DER 1
+#endif
+#endif
 
 // error if both formats are defined
-#if SL_MATTER_HTTPS_CERT_FORMAT_DER && SL_MATTER_HTTPS_CERT_FORMAT_PEM
+#if defined(SL_MATTER_HTTPS_CERT_FORMAT_DER) && SL_MATTER_HTTPS_CERT_FORMAT_DER && defined(SL_MATTER_HTTPS_CERT_FORMAT_PEM) &&        \
+    SL_MATTER_HTTPS_CERT_FORMAT_PEM
 #error "SL_MATTER_HTTPS_CERT_FORMAT_DER and SL_MATTER_HTTPS_CERT_FORMAT_PEM cannot be defined at the same time"
 #endif // SL_MATTER_HTTPS_CERT_FORMAT_DER && SL_MATTER_HTTPS_CERT_FORMAT_PEM
 
