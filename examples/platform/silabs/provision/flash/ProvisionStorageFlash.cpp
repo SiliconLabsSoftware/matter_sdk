@@ -177,10 +177,6 @@ CHIP_ERROR Set(uint16_t id, Encoding::Buffer & in)
 
     if (found_existing)
     {
-        ReturnErrorOnFailure(LoadPage(found_page_index));
-        found.Reset();
-        ReturnErrorOnFailure(FindOnPage(id, found, total));
-
         // Only ActivateWrite() when the updated entry still fits on this page. Calling it
         // before a failed UpdateEntry() would leave sDirty set and cause LoadPage()/Commit()
         // to erase+rewrite an unmodified page (power-loss risk for unrelated credentials).
