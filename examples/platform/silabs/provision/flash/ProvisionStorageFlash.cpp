@@ -136,7 +136,8 @@ CHIP_ERROR ActivateWrite(uint8_t *& active)
 // Core write path shared by all typed Set() overloads. Scans pages [0..kPageCount-1] via
 // LoadPage() + FindOnPage():
 // - If `id` exists, updates it via UpdateEntry(); if a size increase overflows that page,
-//   finds another page with PageHasRoom() and moves it via RemoveEntry() + AppendEntry().
+//   finds another page with PageHasRoom() and moves it via AppendEntry() (committed before
+//   removal) + RemoveEntry().
 // - Otherwise, appends it to the first page with room via AppendEntry().
 CHIP_ERROR Set(uint16_t id, Encoding::Buffer & in)
 {
@@ -173,21 +174,20 @@ CHIP_ERROR Set(uint16_t id, Encoding::Buffer & in)
         found.Reset();
         ReturnErrorOnFailure(FindOnPage(id, found, total));
 
-        uint8_t * page = sActivePage;
-        ReturnErrorOnFailure(ActivateWrite(page));
-
-        CHIP_ERROR err = UpdateEntry(page, in, total, found);
-        if (CHIP_NO_ERROR == err)
+        // Only ActivateWrite() when the updated entry still fits on this page. Calling it
+        // before a failed UpdateEntry() would leave sDirty set and cause LoadPage()/Commit()
+        // to erase+rewrite an unmodified page (power-loss risk for unrelated credentials).
+        const bool fits_on_page =
+            (static_cast<size_t>(total - found.encoded_size) + in.Size()) <= kPageSize;
+        if (fits_on_page)
         {
-            return CHIP_NO_ERROR;
-        }
-        if (CHIP_ERROR_INVALID_ARGUMENT != err)
-        {
-            return err;
+            uint8_t * page = sActivePage;
+            ReturnErrorOnFailure(ActivateWrite(page));
+            return UpdateEntry(page, in, total, found);
         }
 
         // Resize no longer fits on this page. Find another page with room before removing.
-        bool has_dest        = false;
+        bool has_dest          = false;
         size_t dest_page_index = 0;
         for (size_t index = 0; index < kPageCount; ++index)
         {
@@ -195,50 +195,50 @@ CHIP_ERROR Set(uint16_t id, Encoding::Buffer & in)
             {
                 continue;
             }
-            bool has_room = false;
+            bool has_room       = false;
             uint16_t page_total = 0;
             ReturnErrorOnFailure(PageHasRoom(index, in.Size(), has_room, page_total));
             if (has_room)
             {
-                has_dest         = true;
-                dest_page_index  = index;
+                has_dest        = true;
+                dest_page_index = index;
                 break;
             }
         }
         VerifyOrReturnError(has_dest, CHIP_ERROR_INVALID_ARGUMENT);
+
+        // Append to the destination page first so that loading the source page auto-commits
+        // the new value to flash before the old entry is removed from the source page.
+        ReturnErrorOnFailure(LoadPage(dest_page_index));
+        uint8_t * page = sActivePage;
+        ReturnErrorOnFailure(ActivateWrite(page));
+        in.pOut = in.pBegin;
+        ReturnErrorOnFailure(AppendEntry(page, in));
 
         ReturnErrorOnFailure(LoadPage(found_page_index));
         found.Reset();
         ReturnErrorOnFailure(FindOnPage(id, found, total));
         page = sActivePage;
         ReturnErrorOnFailure(ActivateWrite(page));
-        ReturnErrorOnFailure(RemoveEntry(page, total, found));
+        return RemoveEntry(page, total, found);
+    }
 
-        ReturnErrorOnFailure(LoadPage(dest_page_index));
-        page = sActivePage;
+    // Place as a new entry on the first page with room. Check capacity before ActivateWrite()
+    // so full pages are never marked dirty (and later Commit()'d) without a real change.
+    for (size_t index = 0; index < kPageCount; ++index)
+    {
+        bool has_room       = false;
+        uint16_t page_total = 0;
+        ReturnErrorOnFailure(PageHasRoom(index, in.Size(), has_room, page_total));
+        if (!has_room)
+        {
+            continue;
+        }
+
+        uint8_t * page = sActivePage;
         ReturnErrorOnFailure(ActivateWrite(page));
         in.pOut = in.pBegin;
         return AppendEntry(page, in);
-    }
-
-    // Place as a new entry on the first page with room.
-    for (size_t index = 0; index < kPageCount; ++index)
-    {
-        ReturnErrorOnFailure(LoadPage(index));
-        uint8_t * page = sActivePage;
-        ReturnErrorOnFailure(ActivateWrite(page));
-
-        // Rewind the encoded argument so AppendEntry can copy it again after a failed page.
-        in.pOut = in.pBegin;
-        CHIP_ERROR err = AppendEntry(page, in);
-        if (CHIP_NO_ERROR == err)
-        {
-            return CHIP_NO_ERROR;
-        }
-        if (CHIP_ERROR_INVALID_ARGUMENT != err)
-        {
-            return err;
-        }
     }
 
     return CHIP_ERROR_INVALID_ARGUMENT;
@@ -527,7 +527,7 @@ CHIP_ERROR AppendEntry(uint8_t * page, Encoding::Buffer & in)
 // Updates an existing entry `found` on `page` with `in`. Overwrites in place if the encoded
 // size is unchanged; otherwise compacts the remaining bytes and appends `in` at the end of
 // `page`. Returns CHIP_ERROR_INVALID_ARGUMENT if the resized entry no longer fits on `page`
-// (prompting Set() to relocate it via RemoveEntry() + AppendEntry()).
+// (prompting Set() to relocate it via AppendEntry() + RemoveEntry()).
 CHIP_ERROR UpdateEntry(uint8_t * page, Encoding::Buffer & in, uint16_t total, const Encoding::Version2::Argument & found)
 {
     Encoding::Buffer writer(page, kPageSize);
