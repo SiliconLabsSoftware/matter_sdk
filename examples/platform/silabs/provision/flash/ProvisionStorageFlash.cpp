@@ -81,13 +81,30 @@ size_t sActivePageIndex           = 0;
 bool sInitialized                 = false;
 bool sDirty                       = false;
 
+uint8_t * PageAddress(size_t index);
+CHIP_ERROR LoadPage(size_t index);
+CHIP_ERROR RemoveEntry(uint8_t * page, uint16_t total, const Encoding::Version2::Argument & found);
+CHIP_ERROR AppendEntry(uint8_t * page, Encoding::Buffer & in);
+CHIP_ERROR UpdateEntry(uint8_t * page, Encoding::Buffer & in, uint16_t total, const Encoding::Version2::Argument & found);
+CHIP_ERROR FindOnPage(uint16_t id, Encoding::Version2::Argument & found, uint16_t & total);
+CHIP_ERROR PageHasRoom(size_t index, size_t needed, bool & has_room, uint16_t & total);
 CHIP_ERROR Commit();
 
-uint8_t * PageAddress(size_t index)
+// Lazily loads page 0 via LoadPage(0) if storage has not been initialized yet (e.g. after
+// boot or after SetCredentialsBaseAddress() invalidates the cache). Called by Initialize(),
+// Set(), and Get().
+CHIP_ERROR EnsureInitialized()
 {
-    return sReadOnlyPage + (index * kPageSize);
+    if (sInitialized)
+    {
+        return CHIP_NO_ERROR;
+    }
+    return LoadPage(0);
 }
 
+// Reads the 2-byte used-byte total at the start of a page and bounds `reader.pIn` to it.
+// An erased page starts with 0xFFFF, which is normalized to sizeof(uint16_t) (empty page).
+// Used by FindOnPage(), PageHasRoom(), AppendEntry(), and Get().
 CHIP_ERROR DecodeTotal(Encoding::Buffer & reader, uint16_t & total)
 {
     uint16_t sz = 0;
@@ -99,43 +116,10 @@ CHIP_ERROR DecodeTotal(Encoding::Buffer & reader, uint16_t & total)
     return CHIP_NO_ERROR;
 }
 
-CHIP_ERROR LoadPage(size_t index)
-{
-    VerifyOrReturnError(index < kPageCount, CHIP_ERROR_INVALID_ARGUMENT);
-
-    if (sInitialized && (index == sActivePageIndex))
-    {
-        return CHIP_NO_ERROR;
-    }
-
-    if (sDirty && (index != sActivePageIndex))
-    {
-        ReturnErrorOnFailure(Commit());
-    }
-
-#if SLI_SI91X_MCU_INTERFACE
-    const uint32_t address   = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(PageAddress(index)));
-    const sl_status_t status = sl_si91x_command_to_read_common_flash(address, kPageSize, sTemporaryPage);
-    VerifyOrReturnError(status == SL_STATUS_OK, CHIP_ERROR_READ_FAILED);
-    sActivePage = sTemporaryPage;
-#else
-    sActivePage = PageAddress(index);
-#endif
-    sActivePageIndex = index;
-    sInitialized     = true;
-    sDirty           = false;
-    return CHIP_NO_ERROR;
-}
-
-CHIP_ERROR EnsureInitialized()
-{
-    if (sInitialized)
-    {
-        return CHIP_NO_ERROR;
-    }
-    return LoadPage(0);
-}
-
+// Prepares the active page for in-RAM mutation in `sTemporaryPage` and marks it dirty so
+// Commit() (or a subsequent LoadPage() switch) will erase and write it back to flash.
+// On memory-mapped platforms, copies the flash page into `sTemporaryPage` on first write.
+// Called by Set() before RemoveEntry(), AppendEntry(), or UpdateEntry().
 CHIP_ERROR ActivateWrite(uint8_t *& active)
 {
 #if !(SLI_SI91X_MCU_INTERFACE)
@@ -144,68 +128,16 @@ CHIP_ERROR ActivateWrite(uint8_t *& active)
         memcpy(sTemporaryPage, sActivePage, kPageSize);
     }
 #endif
-    active   = sActivePage = sTemporaryPage;
-    sDirty   = true;
+    active = sActivePage = sTemporaryPage;
+    sDirty               = true;
     return CHIP_NO_ERROR;
 }
 
-CHIP_ERROR RemoveEntry(uint8_t * page, uint16_t total, const Encoding::Version2::Argument & found)
-{
-    uint16_t temp_total = total - found.encoded_size;
-    memmove(page + found.offset, page + found.offset + found.encoded_size, total - found.offset - found.encoded_size);
-    Encoding::Buffer writer(page, kPageSize);
-    return writer.Add(temp_total);
-}
-
-CHIP_ERROR AppendEntry(uint8_t * page, Encoding::Buffer & in)
-{
-    uint16_t total = 0;
-    Encoding::Buffer reader(page, kPageSize, true);
-    ReturnErrorOnFailure(DecodeTotal(reader, total));
-
-    VerifyOrReturnError(total + in.Size() <= kPageSize, CHIP_ERROR_INVALID_ARGUMENT);
-    ReturnErrorOnFailure(in.Get(page + total, in.Size()));
-
-    Encoding::Buffer writer(page, kPageSize);
-    total = total + in.Size();
-    return writer.Add(total);
-}
-
-CHIP_ERROR UpdateEntry(uint8_t * page, Encoding::Buffer & in, uint16_t total, const Encoding::Version2::Argument & found)
-{
-    Encoding::Buffer writer(page, kPageSize);
-    if (in.Size() == found.encoded_size)
-    {
-        // Same size, keep in place
-        memset(page + found.offset, 0xff, found.encoded_size);
-        return in.Get(page + found.offset, in.Size());
-    }
-
-    // Size change, move to the end of this page if it still fits
-    uint16_t temp_total = total - found.encoded_size;
-    VerifyOrReturnError(temp_total + in.Size() <= kPageSize, CHIP_ERROR_INVALID_ARGUMENT);
-    memmove(page + found.offset, page + found.offset + found.encoded_size, total - found.offset - found.encoded_size);
-    ReturnErrorOnFailure(in.Get(page + temp_total, in.Size()));
-    total = temp_total + in.Size();
-    return writer.Add(total);
-}
-
-CHIP_ERROR FindOnPage(uint16_t id, Encoding::Version2::Argument & found, uint16_t & total)
-{
-    Encoding::Buffer reader(sActivePage, kPageSize, true);
-    ReturnErrorOnFailure(DecodeTotal(reader, total));
-    return Encoding::Version2::Find(reader, id, found);
-}
-
-CHIP_ERROR PageHasRoom(size_t index, size_t needed, bool & has_room, uint16_t & total)
-{
-    ReturnErrorOnFailure(LoadPage(index));
-    Encoding::Buffer reader(sActivePage, kPageSize, true);
-    ReturnErrorOnFailure(DecodeTotal(reader, total));
-    has_room = (total + needed) <= kPageSize;
-    return CHIP_NO_ERROR;
-}
-
+// Core write path shared by all typed Set() overloads. Scans pages [0..kPageCount-1] via
+// LoadPage() + FindOnPage():
+// - If `id` exists, updates it via UpdateEntry(); if a size increase overflows that page,
+//   finds another page with PageHasRoom() and moves it via RemoveEntry() + AppendEntry().
+// - Otherwise, appends it to the first page with room via AppendEntry().
 CHIP_ERROR Set(uint16_t id, Encoding::Buffer & in)
 {
     ReturnErrorOnFailure(EnsureInitialized());
@@ -312,6 +244,9 @@ CHIP_ERROR Set(uint16_t id, Encoding::Buffer & in)
     return CHIP_ERROR_INVALID_ARGUMENT;
 }
 
+// Core read path shared by all typed Get() overloads. Scans pages [0..kPageCount-1] via
+// LoadPage() + DecodeTotal() + Version2::Find() until `id` is found or a decode error occurs.
+// Maps CHIP_ERROR_NOT_FOUND to CHIP_DEVICE_ERROR_CONFIG_NOT_FOUND as expected by ProvisionStorage.
 CHIP_ERROR Get(uint16_t id, Encoding::Version2::Argument & arg)
 {
     ReturnErrorOnFailure(EnsureInitialized());
@@ -335,6 +270,10 @@ CHIP_ERROR Get(uint16_t id, Encoding::Version2::Argument & arg)
     VerifyOrReturnError(CHIP_ERROR_NOT_FOUND != err, CHIP_DEVICE_ERROR_CONFIG_NOT_FOUND);
     return err;
 }
+
+// Typed Set()/Get() wrappers: encode or decode Version2 arguments and delegate to the core
+// Set(uint16_t, Encoding::Buffer &) and Get(uint16_t, Encoding::Version2::Argument &) functions.
+// String overloads delegate to the binary overloads, adding NUL-termination on Get().
 
 CHIP_ERROR Set(uint16_t id, uint8_t value)
 {
@@ -426,6 +365,10 @@ CHIP_ERROR Get(uint16_t id, char * value, size_t max_size, size_t & size)
     return CHIP_NO_ERROR;
 }
 
+// Initializes the flash storage backend and resets page-cache state.
+// On Si917, loads page 0 from NWP common flash via EnsureInitialized(); on other platforms,
+// anchors `sReadOnlyPage` at the end of the given flash region (`kStorageSize` bytes) and
+// initializes the MSC peripheral.
 CHIP_ERROR Initialize(uint32_t flash_addr, uint32_t flash_size)
 {
 #if SLI_SI91X_MCU_INTERFACE
@@ -449,6 +392,10 @@ CHIP_ERROR Initialize(uint32_t flash_addr, uint32_t flash_size)
     return CHIP_NO_ERROR;
 }
 
+// Flushes `sTemporaryPage` to flash at PageAddress(sActivePageIndex) if the active page is
+// dirty, erasing the sector before writing and clearing `sDirty`. Called explicitly at the
+// end of a provisioning session and automatically by LoadPage() before switching away from
+// a dirty page.
 CHIP_ERROR Commit()
 {
     if (Flash::sDirty && (Flash::sActivePage == Flash::sTemporaryPage))
@@ -473,12 +420,17 @@ CHIP_ERROR Commit()
     return CHIP_NO_ERROR;
 }
 
+// Reports the size (in bytes) of a single flash page (`kPageSize`).
 CHIP_ERROR GetFlashPageSize(uint32_t & size)
 {
     size = kPageSize;
     return CHIP_NO_ERROR;
 }
 
+// Updates the base flash address (`sReadOnlyPage`) for multi-page credential storage and
+// invalidates the page cache (`sInitialized = false`, `sDirty = false`) so the next
+// Set()/Get() reloads from the new address via EnsureInitialized() -> LoadPage().
+// On Si917, enforces page alignment and ensures `kStorageSize` fits within NWP_FLASH_MAX_SIZE.
 CHIP_ERROR SetCredentialsBaseAddress(uint32_t addr)
 {
 #if SLI_SI91X_MCU_INTERFACE
@@ -498,9 +450,120 @@ CHIP_ERROR SetCredentialsBaseAddress(uint32_t addr)
     return CHIP_NO_ERROR;
 }
 
+// Returns the current base flash address (`sReadOnlyPage`) configured for credential storage.
 CHIP_ERROR GetCredentialsBaseAddress(uint32_t & addr)
 {
     addr = (uint32_t) Flash::sReadOnlyPage;
+    return CHIP_NO_ERROR;
+}
+
+// Computes the flash address of page `index` relative to `sReadOnlyPage`.
+// Used by LoadPage() and Commit() to map a logical page index [0..kPageCount-1] to flash.
+uint8_t * PageAddress(size_t index)
+{
+    return sReadOnlyPage + (index * kPageSize);
+}
+
+// Makes page `index` the active page (`sActivePage` / `sActivePageIndex`).
+// If a different page is currently loaded and dirty, calls Commit() to flush it first.
+// On Si917, reads the page from NWP common flash into `sTemporaryPage`; on other platforms,
+// points `sActivePage` directly at mapped flash. Called by EnsureInitialized(), PageHasRoom(),
+// Set(), and Get().
+CHIP_ERROR LoadPage(size_t index)
+{
+    VerifyOrReturnError(index < kPageCount, CHIP_ERROR_INVALID_ARGUMENT);
+
+    if (sInitialized && (index == sActivePageIndex))
+    {
+        return CHIP_NO_ERROR;
+    }
+
+    if (sDirty && (index != sActivePageIndex))
+    {
+        ReturnErrorOnFailure(Commit());
+    }
+
+#if SLI_SI91X_MCU_INTERFACE
+    const uint32_t address   = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(PageAddress(index)));
+    const sl_status_t status = sl_si91x_command_to_read_common_flash(address, kPageSize, sTemporaryPage);
+    VerifyOrReturnError(status == SL_STATUS_OK, CHIP_ERROR_READ_FAILED);
+    sActivePage = sTemporaryPage;
+#else
+    sActivePage = PageAddress(index);
+#endif
+    sActivePageIndex = index;
+    sInitialized     = true;
+    sDirty           = false;
+    return CHIP_NO_ERROR;
+}
+
+// Deletes `found` from `page` by compacting trailing bytes left with memmove and updating
+// the 2-byte page total header. Called by Set() when a resized entry must move to another page.
+CHIP_ERROR RemoveEntry(uint8_t * page, uint16_t total, const Encoding::Version2::Argument & found)
+{
+    uint16_t temp_total = total - found.encoded_size;
+    memmove(page + found.offset, page + found.offset + found.encoded_size, total - found.offset - found.encoded_size);
+    Encoding::Buffer writer(page, kPageSize);
+    return writer.Add(temp_total);
+}
+
+// Appends the encoded entry `in` at the end of `page` (using DecodeTotal() to find the end)
+// and updates the 2-byte page total header. Returns CHIP_ERROR_INVALID_ARGUMENT if it does
+// not fit. Called by Set() for new entries and for entries moved from another page.
+CHIP_ERROR AppendEntry(uint8_t * page, Encoding::Buffer & in)
+{
+    uint16_t total = 0;
+    Encoding::Buffer reader(page, kPageSize, true);
+    ReturnErrorOnFailure(DecodeTotal(reader, total));
+
+    VerifyOrReturnError(total + in.Size() <= kPageSize, CHIP_ERROR_INVALID_ARGUMENT);
+    ReturnErrorOnFailure(in.Get(page + total, in.Size()));
+
+    Encoding::Buffer writer(page, kPageSize);
+    total = total + in.Size();
+    return writer.Add(total);
+}
+
+// Updates an existing entry `found` on `page` with `in`. Overwrites in place if the encoded
+// size is unchanged; otherwise compacts the remaining bytes and appends `in` at the end of
+// `page`. Returns CHIP_ERROR_INVALID_ARGUMENT if the resized entry no longer fits on `page`
+// (prompting Set() to relocate it via RemoveEntry() + AppendEntry()).
+CHIP_ERROR UpdateEntry(uint8_t * page, Encoding::Buffer & in, uint16_t total, const Encoding::Version2::Argument & found)
+{
+    Encoding::Buffer writer(page, kPageSize);
+    if (in.Size() == found.encoded_size)
+    {
+        // Same size, keep in place
+        memset(page + found.offset, 0xff, found.encoded_size);
+        return in.Get(page + found.offset, in.Size());
+    }
+
+    // Size change, move to the end of this page if it still fits
+    uint16_t temp_total = total - found.encoded_size;
+    VerifyOrReturnError(temp_total + in.Size() <= kPageSize, CHIP_ERROR_INVALID_ARGUMENT);
+    memmove(page + found.offset, page + found.offset + found.encoded_size, total - found.offset - found.encoded_size);
+    ReturnErrorOnFailure(in.Get(page + temp_total, in.Size()));
+    total = temp_total + in.Size();
+    return writer.Add(total);
+}
+
+// Searches the currently active page (`sActivePage`) for entry `id`, returning its metadata
+// in `found` and the page's used-byte total in `total`. Helper used by Set().
+CHIP_ERROR FindOnPage(uint16_t id, Encoding::Version2::Argument & found, uint16_t & total)
+{
+    Encoding::Buffer reader(sActivePage, kPageSize, true);
+    ReturnErrorOnFailure(DecodeTotal(reader, total));
+    return Encoding::Version2::Find(reader, id, found);
+}
+
+// Loads page `index` via LoadPage() and checks whether `needed` bytes can be appended to it.
+// Used by Set() to locate a destination page before removing a resized entry from its old page.
+CHIP_ERROR PageHasRoom(size_t index, size_t needed, bool & has_room, uint16_t & total)
+{
+    ReturnErrorOnFailure(LoadPage(index));
+    Encoding::Buffer reader(sActivePage, kPageSize, true);
+    ReturnErrorOnFailure(DecodeTotal(reader, total));
+    has_room = (total + needed) <= kPageSize;
     return CHIP_NO_ERROR;
 }
 
