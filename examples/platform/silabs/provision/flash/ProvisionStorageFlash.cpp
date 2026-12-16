@@ -87,7 +87,7 @@ CHIP_ERROR RemoveEntry(uint8_t * page, uint16_t total, const Encoding::Version2:
 CHIP_ERROR AppendEntry(uint8_t * page, Encoding::Buffer & in);
 CHIP_ERROR UpdateEntry(uint8_t * page, Encoding::Buffer & in, uint16_t total, const Encoding::Version2::Argument & found);
 CHIP_ERROR FindOnPage(uint16_t id, Encoding::Version2::Argument & found, uint16_t & total);
-CHIP_ERROR PageHasRoom(size_t index, size_t needed, bool & has_room, uint16_t & total);
+CHIP_ERROR PageHasRoom(size_t index, size_t needed, bool & has_room, uint16_t & total, bool & needs_format);
 CHIP_ERROR Commit();
 
 // Lazily loads page 0 via LoadPage(0) if storage has not been initialized yet (e.g. after
@@ -111,7 +111,7 @@ CHIP_ERROR DecodeTotal(Encoding::Buffer & reader, uint16_t & total)
     ReturnErrorOnFailure(reader.Get(sz));
     total      = (0xffff == sz) ? sizeof(uint16_t) : sz;
     reader.pIn = reader.pBegin + total;
-    VerifyOrReturnError(reader.pIn <= reader.pEnd, CHIP_ERROR_INTERNAL,
+    VerifyOrReturnError((total >= sizeof(uint16_t)) && (reader.pIn <= reader.pEnd), CHIP_ERROR_INTERNAL,
                         ChipLogError(DeviceLayer, "Invalid page, or corrupted data"));
     return CHIP_NO_ERROR;
 }
@@ -164,7 +164,14 @@ CHIP_ERROR Set(uint16_t id, Encoding::Buffer & in)
         }
         if (CHIP_ERROR_NOT_FOUND != err)
         {
-            return err;
+            if (index == 0)
+            {
+                return err;
+            }
+            // Secondary pages may contain unformatted leftover flash data; treat as empty.
+            ChipLogProgress(DeviceLayer, "Ignoring unformatted provision flash page %u during lookup (err: %" CHIP_ERROR_FORMAT ")",
+                            static_cast<unsigned>(index), err.Format());
+            continue;
         }
     }
 
@@ -187,6 +194,7 @@ CHIP_ERROR Set(uint16_t id, Encoding::Buffer & in)
 
         // Resize no longer fits on this page. Find another page with room before removing.
         bool has_dest          = false;
+        bool dest_needs_format = false;
         size_t dest_page_index = 0;
         for (size_t index = 0; index < kPageCount; ++index)
         {
@@ -195,12 +203,14 @@ CHIP_ERROR Set(uint16_t id, Encoding::Buffer & in)
                 continue;
             }
             bool has_room       = false;
+            bool needs_format   = false;
             uint16_t page_total = 0;
-            ReturnErrorOnFailure(PageHasRoom(index, in.Size(), has_room, page_total));
+            ReturnErrorOnFailure(PageHasRoom(index, in.Size(), has_room, page_total, needs_format));
             if (has_room)
             {
-                has_dest        = true;
-                dest_page_index = index;
+                has_dest          = true;
+                dest_needs_format = needs_format;
+                dest_page_index   = index;
                 break;
             }
         }
@@ -208,9 +218,15 @@ CHIP_ERROR Set(uint16_t id, Encoding::Buffer & in)
 
         // Append to the destination page first so that loading the source page auto-commits
         // the new value to flash before the old entry is removed from the source page.
+        // Commit the source page immediately after removal so a reset before the session
+        // Commit() cannot leave duplicate copies across pages.
         ReturnErrorOnFailure(LoadPage(dest_page_index));
         uint8_t * page = sActivePage;
         ReturnErrorOnFailure(ActivateWrite(page));
+        if (dest_needs_format)
+        {
+            memset(page, 0xff, kPageSize);
+        }
         in.pOut = in.pBegin;
         ReturnErrorOnFailure(AppendEntry(page, in));
 
@@ -219,7 +235,8 @@ CHIP_ERROR Set(uint16_t id, Encoding::Buffer & in)
         ReturnErrorOnFailure(FindOnPage(id, found, total));
         page = sActivePage;
         ReturnErrorOnFailure(ActivateWrite(page));
-        return RemoveEntry(page, total, found);
+        ReturnErrorOnFailure(RemoveEntry(page, total, found));
+        return Commit();
     }
 
     // Place as a new entry on the first page with room. Check capacity before ActivateWrite()
@@ -227,8 +244,9 @@ CHIP_ERROR Set(uint16_t id, Encoding::Buffer & in)
     for (size_t index = 0; index < kPageCount; ++index)
     {
         bool has_room       = false;
+        bool needs_format   = false;
         uint16_t page_total = 0;
-        ReturnErrorOnFailure(PageHasRoom(index, in.Size(), has_room, page_total));
+        ReturnErrorOnFailure(PageHasRoom(index, in.Size(), has_room, page_total, needs_format));
         if (!has_room)
         {
             continue;
@@ -236,6 +254,10 @@ CHIP_ERROR Set(uint16_t id, Encoding::Buffer & in)
 
         uint8_t * page = sActivePage;
         ReturnErrorOnFailure(ActivateWrite(page));
+        if (needs_format)
+        {
+            memset(page, 0xff, kPageSize);
+        }
         in.pOut = in.pBegin;
         return AppendEntry(page, in);
     }
@@ -256,12 +278,25 @@ CHIP_ERROR Get(uint16_t id, Encoding::Version2::Argument & arg)
         ReturnErrorOnFailure(LoadPage(index));
         uint16_t total = 0;
         Encoding::Buffer reader(sActivePage, kPageSize, true);
-        ReturnErrorOnFailure(DecodeTotal(reader, total));
-        err = Encoding::Version2::Find(reader, id, arg);
+        err = DecodeTotal(reader, total);
+        if (CHIP_NO_ERROR == err)
+        {
+            err = Encoding::Version2::Find(reader, id, arg);
+        }
+        if (CHIP_NO_ERROR == err)
+        {
+            break;
+        }
         if (CHIP_ERROR_NOT_FOUND != err)
         {
-            // Success or hard decode/corruption error.
-            break;
+            if (index == 0)
+            {
+                return err;
+            }
+            // Secondary pages may contain unformatted leftover flash data; treat as empty.
+            ChipLogProgress(DeviceLayer, "Skipping unformatted provision flash page %u (err: %" CHIP_ERROR_FORMAT ")",
+                            static_cast<unsigned>(index), err.Format());
+            err = CHIP_ERROR_NOT_FOUND;
         }
     }
 
@@ -426,8 +461,9 @@ CHIP_ERROR GetFlashPageSize(uint32_t & size)
     return CHIP_NO_ERROR;
 }
 
-// Updates the base flash address (`sReadOnlyPage`) for multi-page credential storage and
-// invalidates the page cache (`sInitialized = false`, `sDirty = false`) so the next
+// Updates the base flash address (`sReadOnlyPage`) for multi-page credential storage.
+// Flushes any dirty page to the previous base address via Commit() before switching regions,
+// then invalidates the page cache (`sInitialized = false`, `sDirty = false`) so the next
 // Set()/Get() reloads from the new address via EnsureInitialized() -> LoadPage().
 // On Si917, enforces page alignment and ensures `kStorageSize` fits within NWP_FLASH_MAX_SIZE.
 CHIP_ERROR SetCredentialsBaseAddress(uint32_t addr)
@@ -435,17 +471,22 @@ CHIP_ERROR SetCredentialsBaseAddress(uint32_t addr)
 #if SLI_SI91X_MCU_INTERFACE
     VerifyOrReturnError((addr % kPageSize) == 0, CHIP_ERROR_INVALID_ARGUMENT);
     VerifyOrReturnError(addr <= (NWP_FLASH_MAX_SIZE - kStorageSize), CHIP_ERROR_INVALID_ARGUMENT);
-    Flash::sReadOnlyPage    = (uint8_t *) addr;
-    Flash::sActivePageIndex = 0;
-    Flash::sInitialized     = false;
-    Flash::sDirty           = false;
-#else
-    Flash::sReadOnlyPage    = (uint8_t *) addr;
-    Flash::sActivePage      = Flash::sReadOnlyPage;
-    Flash::sActivePageIndex = 0;
-    Flash::sInitialized     = false;
-    Flash::sDirty           = false;
 #endif
+    uint8_t * new_base = reinterpret_cast<uint8_t *>(static_cast<uintptr_t>(addr));
+    if (Flash::sReadOnlyPage == new_base)
+    {
+        return CHIP_NO_ERROR;
+    }
+
+    ReturnErrorOnFailure(Commit());
+
+    Flash::sReadOnlyPage = new_base;
+#if !(SLI_SI91X_MCU_INTERFACE)
+    Flash::sActivePage = Flash::sReadOnlyPage;
+#endif
+    Flash::sActivePageIndex = 0;
+    Flash::sInitialized     = false;
+    Flash::sDirty           = false;
     return CHIP_NO_ERROR;
 }
 
@@ -564,12 +605,28 @@ CHIP_ERROR FindOnPage(uint16_t id, Encoding::Version2::Argument & found, uint16_
 }
 
 // Loads page `index` via LoadPage() and checks whether `needed` bytes can be appended to it.
-// Used by Set() to locate a destination page before removing a resized entry from its old page.
-CHIP_ERROR PageHasRoom(size_t index, size_t needed, bool & has_room, uint16_t & total)
+// For secondary pages (`index > 0`), an unformatted/corrupted page is treated as empty with
+// `needs_format = true` so callers clear it before appending. Used by Set().
+CHIP_ERROR PageHasRoom(size_t index, size_t needed, bool & has_room, uint16_t & total, bool & needs_format)
 {
+    needs_format = false;
     ReturnErrorOnFailure(LoadPage(index));
-    Encoding::Buffer reader(sActivePage, kPageSize, true);
-    ReturnErrorOnFailure(DecodeTotal(reader, total));
+
+    uint8_t temp[1] = { 0 };
+    Encoding::Version2::Argument dummy(temp, sizeof(temp));
+    // 0xFFFF is outside Protocol2::kIdMask (0x01ff), so Find() walks all entries and returns
+    // CHIP_ERROR_NOT_FOUND iff both the header total and every entry on the page are valid.
+    CHIP_ERROR err = FindOnPage(0xFFFF, dummy, total);
+    if (CHIP_ERROR_NOT_FOUND != err)
+    {
+        if (index == 0)
+        {
+            return (CHIP_NO_ERROR == err) ? CHIP_ERROR_INTERNAL : err;
+        }
+        total        = sizeof(uint16_t);
+        needs_format = true;
+    }
+
     has_room = (total + needed) <= kPageSize;
     return CHIP_NO_ERROR;
 }
