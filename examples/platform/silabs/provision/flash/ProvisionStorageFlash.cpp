@@ -223,7 +223,10 @@ CHIP_ERROR Set(uint16_t id, Encoding::Buffer & in)
         }
         in.pOut = in.pBegin;
         ReturnErrorOnFailure(AppendEntry(page, in));
+        ReturnErrorOnFailure(Commit());
 
+        // since we have appended to a new page,
+        // we need to remove the old entry from the old page
         ReturnErrorOnFailure(LoadPage(found_page_index));
         found.Reset();
         ReturnErrorOnFailure(FindOnPage(id, found, total));
