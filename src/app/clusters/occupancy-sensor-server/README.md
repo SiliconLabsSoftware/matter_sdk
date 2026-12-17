@@ -178,10 +178,9 @@ Post attribute change callbacks are exclusively handled by implementing an
 
 ### Feature Map Configuration
 
-The Feature map is hardcoded to 0 (defaults to PIR) when relying on
-`CodegenIntegration.cpp` (ZAP) for backward compatibility. If your application
-needs to enable other features, it MUST instantiate and configure the cluster
-directly. The deprecated API assumed there was only a single instance of
+When relying on `CodegenIntegration.cpp` (ZAP), the Feature map is read from
+the ZAP configuration (0, which defaults to PIR, if not set there). Applications
+can also instantiate and configure the cluster directly. The deprecated API assumed there was only a single instance of
 Occupancy Sensor and allowed the application to configure the feature map with:
 
 ```
