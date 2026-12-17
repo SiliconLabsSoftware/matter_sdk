@@ -26,12 +26,17 @@ extern "C" {
 #include "sl_additional_status.h"
 #include "sl_net.h"
 #include "sl_net_dns.h"
+#if defined(SL_MATTER_HTTPS_CERT_FORMAT_DER) && SL_MATTER_HTTPS_CERT_FORMAT_DER
+#include "mbedtls/base64.h"
+#include "mbedtls/pem.h"
+#endif // SL_MATTER_HTTPS_CERT_FORMAT_DER
 #ifdef __cplusplus
 }
 #endif
 
 #include <lib/support/CHIPMem.h>
 #include <lib/support/CodeUtils.h>
+#include <lib/support/ScopedMemoryBuffer.h>
 #include <lib/support/logging/CHIPLogging.h>
 
 #include <cassert>
@@ -275,9 +280,9 @@ CHIP_ERROR HttpClient::LoadCredentialFromStorage(HttpClientConfig & config)
         err = CHIP_NO_ERROR;
     }
 #endif // SL_MATTER_ENABLE_HTTPS_OTA_DEFAULT_VALUES
-    VerifyOrReturnError(err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
-                        ChipLogError(DeviceLayer, "[HTTPS] failed to load username from storage: %" CHIP_ERROR_FORMAT,
-                                     err.Format()));
+    VerifyOrReturnError(
+        err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
+        ChipLogError(DeviceLayer, "[HTTPS] failed to load username from storage: %" CHIP_ERROR_FORMAT, err.Format()));
 
     err = storage.Get(Provision::kHttpsPassword, reinterpret_cast<uint8_t *>(config.password), sizeof(config.password) - 1, size);
 #if defined(SL_MATTER_ENABLE_HTTPS_OTA_DEFAULT_VALUES) && (SL_MATTER_ENABLE_HTTPS_OTA_DEFAULT_VALUES)
@@ -288,9 +293,9 @@ CHIP_ERROR HttpClient::LoadCredentialFromStorage(HttpClientConfig & config)
         err = CHIP_NO_ERROR;
     }
 #endif // SL_MATTER_ENABLE_HTTPS_OTA_DEFAULT_VALUES
-    VerifyOrReturnError(err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
-                        ChipLogError(DeviceLayer, "[HTTPS] failed to load password from storage: %" CHIP_ERROR_FORMAT,
-                                     err.Format()));
+    VerifyOrReturnError(
+        err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
+        ChipLogError(DeviceLayer, "[HTTPS] failed to load password from storage: %" CHIP_ERROR_FORMAT, err.Format()));
 
     size = 0;
     err  = storage.Get(Provision::kHttpsRootCa, config.tlsCaCert, sizeof(config.tlsCaCert) - 1, size);
@@ -302,12 +307,16 @@ CHIP_ERROR HttpClient::LoadCredentialFromStorage(HttpClientConfig & config)
         err = CHIP_NO_ERROR;
     }
 #endif // SL_MATTER_ENABLE_HTTPS_OTA_DEFAULT_VALUES
-    VerifyOrReturnError(err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
-                        ChipLogError(DeviceLayer, "[HTTPS] failed to load root CA from storage: %" CHIP_ERROR_FORMAT,
-                                     err.Format()));
+    VerifyOrReturnError(
+        err == CHIP_NO_ERROR || err == CHIP_ERROR_NOT_FOUND || err == CHIP_ERROR_UNKNOWN_RESOURCE_ID, err,
+        ChipLogError(DeviceLayer, "[HTTPS] failed to load root CA from storage: %" CHIP_ERROR_FORMAT, err.Format()));
     if (err == CHIP_NO_ERROR)
     {
+#if defined(SL_MATTER_HTTPS_CERT_FORMAT_DER) && SL_MATTER_HTTPS_CERT_FORMAT_DER
+        config.tlsCaCertLen = size;
+#elif defined(SL_MATTER_HTTPS_CERT_FORMAT_PEM) && SL_MATTER_HTTPS_CERT_FORMAT_PEM
         config.tlsCaCertLen = strnlen(reinterpret_cast<const char *>(config.tlsCaCert), size);
+#endif // SL_MATTER_HTTPS_CERT_FORMAT_DER || SL_MATTER_HTTPS_CERT_FORMAT_PEM
     }
 
     return CHIP_NO_ERROR;
@@ -326,9 +335,33 @@ CHIP_ERROR HttpClient::ProcessInit()
 
     if ((config.tlsCaCertLen > 0) && !sNwpCaLoaded)
     {
+        const void * certData = config.tlsCaCert;
+        size_t certLen        = config.tlsCaCertLen;
+#if defined(SL_MATTER_HTTPS_CERT_FORMAT_DER) && SL_MATTER_HTTPS_CERT_FORMAT_DER
+        // SiWx917 NWP expects PEM for SL_NET_SIGNING_CERTIFICATE; convert DER to PEM in RAM.
+        constexpr char kPemHeader[] = "-----BEGIN CERTIFICATE-----\n";
+        constexpr char kPemFooter[] = "-----END CERTIFICATE-----\n";
+        size_t pemBufSize           = 0;
+        int ret = mbedtls_pem_write_buffer(kPemHeader, kPemFooter, config.tlsCaCert, config.tlsCaCertLen, nullptr, 0, &pemBufSize);
+        VerifyOrReturnError(ret == MBEDTLS_ERR_BASE64_BUFFER_TOO_SMALL && pemBufSize > 1, CHIP_ERROR_INTERNAL);
+
+        Platform::ScopedMemoryBuffer<unsigned char> pemBuf;
+        VerifyOrReturnError(pemBuf.Alloc(pemBufSize), CHIP_ERROR_NO_MEMORY);
+
+        size_t pemLen = 0;
+        ret = mbedtls_pem_write_buffer(kPemHeader, kPemFooter, config.tlsCaCert, config.tlsCaCertLen, pemBuf.Get(), pemBufSize,
+                                       &pemLen);
+        VerifyOrReturnError(
+            ret == 0 && pemLen > 1, CHIP_ERROR_INTERNAL,
+            ChipLogError(DeviceLayer, "[HTTPS] DER-to-PEM conversion failed: -0x%04x", static_cast<unsigned int>(-ret)));
+
+        certData = pemBuf.Get();
+        certLen  = pemLen - 1; // Exclude trailing NUL.
+#endif                         // SL_MATTER_HTTPS_CERT_FORMAT_DER
+
         sl_status_t status =
             sl_net_set_credential(static_cast<sl_net_credential_id_t>(SL_NET_TLS_SERVER_CREDENTIAL_ID(config.certificateIndex)),
-                                  SL_NET_SIGNING_CERTIFICATE, config.tlsCaCert, config.tlsCaCertLen);
+                                  SL_NET_SIGNING_CERTIFICATE, certData, certLen);
         if (status != SL_STATUS_OK)
         {
             ChipLogError(DeviceLayer, "[HTTPS] TLS CA load failed: 0x%lx", static_cast<unsigned long>(status));
