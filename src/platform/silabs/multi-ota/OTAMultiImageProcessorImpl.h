@@ -45,13 +45,14 @@ public:
 
     /**
      * @param downloader    OTA downloader feeding image blocks to this processor.
+     * @param storageReader Backend used to retrieve the OTA TLV encryption key when decrypting encrypted TLVs.
      * @param storageWriter Backend used by the factory data processor to persist attestation credentials.
      * @param crypto        Backend used by the factory data processor to import the attestation key.
      *
      * The backends must outlive the processor; applications typically pass their singletons.
      */
-    CHIP_ERROR Init(OTADownloader * downloader, Provision::IProvisionStorageWriter & storageWriter,
-                    Provision::IProvisionCrypto & crypto);
+    CHIP_ERROR Init(OTADownloader * downloader, Provision::IProvisionStorageReader & storageReader,
+                    Provision::IProvisionStorageWriter & storageWriter, Provision::IProvisionCrypto & crypto);
     CHIP_ERROR OtaHookInit(Provision::IProvisionStorageWriter & storageWriter, Provision::IProvisionCrypto & crypto);
     static CHIP_ERROR ProcessDescriptor(void * descriptor);
     void Clear();
@@ -75,6 +76,8 @@ public:
 
     static void FetchNextData(uint32_t context);
     static OTAMultiImageProcessorImpl & GetDefaultInstance();
+
+    Provision::IProvisionStorageReader * GetStorageReader() const { return mStorageReader; }
 
 private:
     //////////// Actual handlers for the OTAImageProcessorInterface ///////////////
@@ -103,6 +106,7 @@ private:
 
     MutableByteSpan mBlock;
     OTADownloader * mDownloader;
+    Provision::IProvisionStorageReader * mStorageReader = nullptr;
     OTAImageHeaderParser mHeaderParser;
     OTATlvProcessor * mCurrentProcessor = nullptr;
     OTADataAccumulator mAccumulator;
