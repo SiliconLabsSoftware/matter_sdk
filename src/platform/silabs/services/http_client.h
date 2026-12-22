@@ -43,6 +43,21 @@ extern "C" {
 #define SL_MATTER_HTTP_TLS_HOSTNAME ""
 #endif
 
+// Default to PEM when using default values, otherwise DER.
+#if !defined(SL_MATTER_HTTPS_CERT_FORMAT_DER) && !defined(SL_MATTER_HTTPS_CERT_FORMAT_PEM)
+#if defined(SL_MATTER_ENABLE_HTTPS_OTA_DEFAULT_VALUES) && (SL_MATTER_ENABLE_HTTPS_OTA_DEFAULT_VALUES)
+#define SL_MATTER_HTTPS_CERT_FORMAT_PEM 1
+#else
+#define SL_MATTER_HTTPS_CERT_FORMAT_DER 1
+#endif
+#endif
+
+// error if both formats are defined
+#if defined(SL_MATTER_HTTPS_CERT_FORMAT_DER) && SL_MATTER_HTTPS_CERT_FORMAT_DER && defined(SL_MATTER_HTTPS_CERT_FORMAT_PEM) &&        \
+    SL_MATTER_HTTPS_CERT_FORMAT_PEM
+#error "SL_MATTER_HTTPS_CERT_FORMAT_DER and SL_MATTER_HTTPS_CERT_FORMAT_PEM cannot be defined at the same time"
+#endif // SL_MATTER_HTTPS_CERT_FORMAT_DER && SL_MATTER_HTTPS_CERT_FORMAT_PEM
+
 #include <provision/flash/ProvisionStorageCustom.h>
 
 namespace chip {
@@ -62,9 +77,9 @@ struct HttpClientConfig
     char username[Provision::kMaxHttpsUsernameSize + 1] = { 0 };          ///< Optional HTTP basic-auth username.
     char password[Provision::kMaxHttpsPasswordSize + 1] = { 0 };          ///< Optional HTTP basic-auth password.
 
-    /** PEM bytes for sl_net_set_credential(SL_NET_SIGNING_CERTIFICATE). Empty = skip CA load. */
+    /** PEM or DER bytes for sl_net_set_credential(SL_NET_SIGNING_CERTIFICATE). Empty = skip CA load. */
     uint8_t tlsCaCert[Provision::kMaxBinarySize + 1] = { 0 };
-    size_t tlsCaCertLen                              = 0; ///< Byte length of @p tlsCaCert (exclude trailing NUL for string PEMs).
+    size_t tlsCaCertLen = 0; ///< Byte length of @p tlsCaCert (exact size for DER; exclude trailing NUL for PEM).
 };
 
 /**
