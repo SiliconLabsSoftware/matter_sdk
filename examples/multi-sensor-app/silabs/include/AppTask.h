@@ -186,7 +186,7 @@ private:
 #endif
         kSensor,
         kStatusScreen,
-#if SL_MATTER_QR_CODE_ENABLED
+#if QR_CODE_ENABLED
         kQrCode,
 #endif
         kCount,
