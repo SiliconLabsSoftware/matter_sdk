@@ -1,0 +1,83 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "Piecemeal_OTA_schema",
+    "description": "A representation of a Piecemeal OTA manifest with firmware inputs",
+    "type": "object",
+    "required": [
+        "HeaderTLVs"
+    ],
+    "additionalProperties": false,
+    "properties": {
+        "HeaderTLVs": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Firmware Header TLV entries to include in the Piecemeal OTA image",
+            "items": {
+                "type": "object",
+                "required": [
+                    "tag",
+                    "path",
+                    "version"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "tag": {
+                        "type": "string",
+                        "description": "FWU type short name used in the TLV tag field",
+                        "enum": [
+                            "bl",
+                            "app",
+                            "se",
+                            "cert",
+                            "part_bl",
+                            "part_app",
+                            "part_se"
+                        ]
+                    },
+                    "path": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Path to the firmware binary (relative paths are resolved from the JSON file directory)"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Firmware element version carried in the TLV"
+                    },
+                    "dependencies": {
+                        "type": "array",
+                        "description": "Minimum version requirements on other firmware elements",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "tag",
+                                "minimum_version"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                                "tag": {
+                                    "type": "string",
+                                    "description": "FWU type short name that must already be installed",
+                                    "enum": [
+                                        "bl",
+                                        "app",
+                                        "se",
+                                        "cert",
+                                        "part_bl",
+                                        "part_app",
+                                        "part_se"
+                                    ]
+                                },
+                                "minimum_version": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Minimum installed version required for this dependency tag"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
