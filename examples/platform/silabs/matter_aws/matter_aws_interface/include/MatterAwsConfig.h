@@ -40,6 +40,16 @@
 #define MATTER_AWS_INIT_DELAY_SEC (5)
 #endif
 
+/* Broker reconnect backoff (same formula as thermostat MQTT / Wi-Fi station):
+ * delay_ms = MATTER_AWS_RECONNECT_INTERVAL_MS * (1 << retryCount),
+ * retryCount capped at MATTER_AWS_RECONNECT_MAX_BACKOFF. */
+#ifndef MATTER_AWS_RECONNECT_INTERVAL_MS
+#define MATTER_AWS_RECONNECT_INTERVAL_MS (5000)
+#endif
+#ifndef MATTER_AWS_RECONNECT_MAX_BACKOFF
+#define MATTER_AWS_RECONNECT_MAX_BACKOFF (5)
+#endif
+
 /* Network Configuration */
 #define MATTER_AWS_SERVER_HOST ""
 #define MATTER_AWS_SERVER_PORT (8883)

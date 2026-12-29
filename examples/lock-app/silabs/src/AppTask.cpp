@@ -429,7 +429,23 @@ void AppTask::DMPostAttributeChangeCallback(const ConcreteAttributePath & attrib
         ChipLogDetail(Zcl, "Door lock cluster: " ChipLogFormatMEI " state %d", ChipLogValueMEI(clusterId),
                       to_underlying(lockState));
 #ifdef SL_MATTER_ENABLE_AWS
-        MatterAwsSendMsg("lock/state", (const char *) (lockState == DlLockState::kLocked ? "lock" : "unlock"));
+        // Unbolt unlock walks NotFullyLocked -> Unlatched -> NotFullyLocked -> Unlocked.
+        // Publish only terminal Locked/Unlocked so latch intermediates are not reported.
+        if (lockState == DlLockState::kLocked || lockState == DlLockState::kUnlocked)
+        {
+            const char * stateStr = (lockState == DlLockState::kLocked ? "lock" : "unlock");
+            ChipLogProgress(AppServer, "[MATTER_AWS] LockState terminal -> publish lock/state='%s'", stateStr);
+            const matterAws_err_t awsRc = MatterAwsSendMsg("lock/state", stateStr);
+            if (awsRc != MATTER_AWS_OK)
+            {
+                ChipLogError(AppServer, "[MATTER_AWS] lock/state publish failed err=%d", static_cast<int>(awsRc));
+            }
+        }
+        else
+        {
+            ChipLogProgress(AppServer, "[MATTER_AWS] LockState transitional=%u skipped (no MQTT publish)",
+                            to_underlying(lockState));
+        }
 #endif // SL_MATTER_ENABLE_AWS
     }
 }

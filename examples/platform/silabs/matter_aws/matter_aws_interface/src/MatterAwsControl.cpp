@@ -37,6 +37,7 @@ extern void aws_ota_init(void);
 
 #ifdef ZCL_USING_DOOR_LOCK_CLUSTER_SERVER
 #include <app/clusters/door-lock-server/door-lock-server.h>
+#include <app/server/Server.h>
 #endif // ZCL_USING_DOOR_LOCK_CLUSTER_SERVER
 
 #ifdef ZCL_USING_WINDOW_COVERING_CLUSTER_SERVER
@@ -185,18 +186,27 @@ void aws_ota_init_task(void * parameters)
 
 void MatterAwsIncomingDataCb(void * arg, const char * topic, uint16_t topic_len, const uint8_t * data, uint16_t len, uint8_t flags)
 {
-    const struct mqtt_connect_client_info_t * client_info = (const struct mqtt_connect_client_info_t *) arg;
-    (void) client_info;
+    (void) arg;
+    (void) flags;
+
+    ChipLogProgress(AppServer, "[MATTER_AWS] control RX topic='%.*s' (%u) data_len=%u", topic_len, topic != nullptr ? topic : "",
+                    topic_len, len);
 
     if (data == nullptr)
     {
+        ChipLogError(AppServer, "[MATTER_AWS] control RX: null payload");
         return;
     }
 
     uint8_t cmdIndex               = kStringNotFound;
     char cmd[kMaxCommandStrLength] = { 0 };
-    VerifyOrReturn(kMaxCommandStrLength > len);
+    if (len >= kMaxCommandStrLength)
+    {
+        ChipLogError(AppServer, "[MATTER_AWS] control RX: payload too long (%u >= %u)", len, kMaxCommandStrLength);
+        return;
+    }
     CopyString(cmd, len + 1, (const char *) data);
+    ChipLogProgress(AppServer, "[MATTER_AWS] control RX raw cmd='%s'", cmd);
     std::string cmdString(cmd);
     char * _cmd                     = strtok(const_cast<char *>(cmdString.c_str()), "/");
     char * value                    = strtok(NULL, "/");
@@ -207,7 +217,8 @@ void MatterAwsIncomingDataCb(void * arg, const char * topic, uint16_t topic_len,
         parsed = chip::ArgParser::ParseInt(value, _value);
         VerifyOrDo(parsed, ChipLogError(AppServer, "[MATTER_AWS] invalid or out-of-range value: %s", value));
     }
-    ChipLogDetail(AppServer, "[MATTER_AWS] _value: %ld", _value);
+    ChipLogProgress(AppServer, "[MATTER_AWS] control parsed cmd='%s' value='%s' _value=%ld", _cmd != nullptr ? _cmd : "(null)",
+                    value != nullptr ? value : "(null)", static_cast<long>(_value));
 
 #ifdef SL_MATTER_ENABLE_AWS_OTA_FEAT
     if (strcmp(cmd, "ota") == 0)
@@ -244,12 +255,30 @@ void MatterAwsIncomingDataCb(void * arg, const char * topic, uint16_t topic_len,
     if (cmdIndex != kStringNotFound)
     {
         OperationErrorEnum err = OperationErrorEnum::kUnspecified;
-        const chip::app::DataModel::Nullable<chip::FabricIndex> fabricIdx = chip::app::DataModel::NullNullable;
-        const chip::app::DataModel::Nullable<chip::NodeId> nodeId         = chip::app::DataModel::NullNullable;
-        const chip::Optional<chip::ByteSpan> pinCode                      = chip::NullOptional;
+        chip::app::DataModel::Nullable<chip::FabricIndex> fabricIdx;
+        chip::app::DataModel::Nullable<chip::NodeId> nodeId;
+        fabricIdx.SetNull();
+        nodeId.SetNull();
+        const chip::Optional<chip::ByteSpan> pinCode = chip::NullOptional;
         const bool wantLock = (DlMqttControlCmd[cmdIndex].action.lockState == DlLockState::kLocked);
 
+        ChipLogProgress(AppServer, "[MATTER_AWS] door lock control matched '%s' -> %s", _cmd, wantLock ? "LOCK" : "UNLOCK");
         chip::DeviceLayer::PlatformMgr().LockChipStack();
+        // Remote SetLockState requires fabricIdx + nodeId; attribute MQTT ops to the first commissioned fabric.
+        for (const auto & fabric : chip::Server::GetInstance().GetFabricTable())
+        {
+            fabricIdx.SetNonNull(fabric.GetFabricIndex());
+            nodeId.SetNonNull(fabric.GetNodeId());
+            break;
+        }
+        if (fabricIdx.IsNull() || nodeId.IsNull())
+        {
+            chip::DeviceLayer::PlatformMgr().UnlockChipStack();
+            ChipLogError(AppServer, "[MATTER_AWS] door lock refused: device has no commissioned fabric");
+            return;
+        }
+        ChipLogProgress(AppServer, "[MATTER_AWS] door lock remote attrs fabric=%u node=" ChipLogFormatX64,
+                        fabricIdx.Value(), ChipLogValueX64(nodeId.Value()));
         const bool success = wantLock
             ? emberAfPluginDoorLockOnDoorLockCommand(kEndpointId, fabricIdx, nodeId, pinCode, err)
                                       : emberAfPluginDoorLockOnDoorUnlockCommand(kEndpointId, fabricIdx, nodeId, pinCode, err);
@@ -259,8 +288,13 @@ void MatterAwsIncomingDataCb(void * arg, const char * topic, uint16_t topic_len,
         {
             ChipLogError(AppServer, "[MATTER_AWS] door lock command failed, err=%u", to_underlying(err));
         }
+        else
+        {
+            ChipLogProgress(AppServer, "[MATTER_AWS] door lock command accepted");
+        }
         return;
     }
+    ChipLogDetail(AppServer, "[MATTER_AWS] door lock table miss for cmd='%s'", _cmd != nullptr ? _cmd : "(null)");
 #endif // ZCL_USING_DOOR_LOCK_CLUSTER_SERVER
 
 #ifdef ZCL_USING_WINDOW_COVERING_CLUSTER_SERVER
@@ -297,13 +331,22 @@ void MatterAwsIncomingDataCb(void * arg, const char * topic, uint16_t topic_len,
 
 void SubscribeMQTT(intptr_t context)
 {
-    MatterAwsMqttSubscribe(NULL, NULL, MatterAwsIncomingDataCb, MQTT_SUBSCRIBE_TOPIC, MQTT_QOS_0);
+    (void) context;
+    ChipLogProgress(AppServer, "[MATTER_AWS] SubscribeMQTT: topic='%s' (same task as MQTTYield)", MQTT_SUBSCRIBE_TOPIC);
+    const matterAws_err_t subRc = MatterAwsMqttSubscribe(MQTT_SUBSCRIBE_TOPIC, MQTT_QOS_0, MatterAwsIncomingDataCb);
+    if (subRc != MATTER_AWS_OK)
+    {
+        ChipLogError(AppServer, "[MATTER_AWS] SubscribeMQTT failed err=%d", static_cast<int>(subRc));
+    }
 }
 
 void subscribeCB(void)
 {
-    CHIP_ERROR err = chip::DeviceLayer::PlatformMgr().ScheduleWork(SubscribeMQTT, reinterpret_cast<intptr_t>(nullptr));
-    VerifyOrReturn(CHIP_NO_ERROR == err, ChipLogError(AppServer, "[MATTER_AWS] failed to schedule work: %s", err.AsString()));
+    // Called from MatterAwsTaskFn before the MQTTYield loop. Paho is not thread-safe:
+    // do not ScheduleWork onto PlatformMgr (that raced with Yield and broke inbound
+    // PUBLISH delivery even when SUBACK reported success).
+    ChipLogProgress(AppServer, "[MATTER_AWS] subscribeCB: subscribing on AWS task");
+    SubscribeMQTT(reinterpret_cast<intptr_t>(nullptr));
 }
 
 #ifdef ZCL_USING_THERMOSTAT_CLUSTER_SERVER
