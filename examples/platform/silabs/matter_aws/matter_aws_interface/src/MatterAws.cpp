@@ -19,14 +19,20 @@
  ******************************************************************************/
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <string.h>
 
 #include "FreeRTOS.h"
+#include "semphr.h"
 #include "task.h"
+
+#include <sl_cmsis_os2_common.h>
 
 #include "silabs_utils.h"
 #include <lib/core/CHIPError.h>
 #include <lib/support/logging/CHIPLogging.h>
+#include <platform/CHIPDeviceLayer.h>
+#include <platform/ConnectivityManager.h>
 
 #include "MatterAws.h"
 #include "MatterAwsConfig.h"
@@ -38,6 +44,9 @@ extern "C" {
 #include "MQTTClient.h"
 #include "MatterAwsNwpTransport.h"
 }
+
+static_assert(UINT32_MAX / MATTER_AWS_RECONNECT_INTERVAL_MS >= (1u << MATTER_AWS_RECONNECT_MAX_BACKOFF),
+              "Matter AWS reconnect backoff multiply will overflow uint32_t");
 
 #ifndef MATTER_AWS_PAHO_TX_BUFFER_SIZE
 #define MATTER_AWS_PAHO_TX_BUFFER_SIZE 1024
@@ -55,12 +64,61 @@ extern "C" {
 #define MATTER_AWS_PAHO_DEFAULT_KEEPALIVE_SEC 60
 #endif
 
+enum class MatterAwsMqttOp : uint8_t
+{
+    Publish,
+    Subscribe,
+    Unsubscribe,
+    Stop,
+};
+
+/* Lean queue entry for MQTT ops. */
+struct MatterAwsMqttRequest
+{
+    MatterAwsMqttOp op       = MatterAwsMqttOp::Publish;
+    uint8_t qos              = 0;
+    bool ownsSlot            = false; // topic/payload point into sMqttSlots
+    const char * topic       = nullptr;
+    const void * payload     = nullptr;
+    uint32_t payloadLen      = 0;
+    matterAws_op_cb_t doneCb = nullptr; // optional; invoked on AWS task when op finishes
+    void * doneCtx           = nullptr;
+#ifdef SL_MATTER_ENABLE_AWS_OTA_FEAT
+    callback_t otaSubCb = nullptr;
+#endif
+};
+
+/* Optional sync wait for OTA APIs that need publish/sub result before returning (per-call, not shared). */
+struct MatterAwsOpWaitCtx
+{
+    volatile bool done;
+    volatile matterAws_err_t result;
+};
+
+/* Durable storage for async SendMsg copies. */
+struct MatterAwsMqttSlot
+{
+    char topic[MATTER_AWS_PUB_TOPIC_MAX];
+    char payload[MATTER_AWS_PUB_PAYLOAD_MAX];
+};
+
 static TaskHandle_t matterAwsTask = nullptr;
 
 static Client sMqttClient;
 static Network sNetwork;
 static unsigned char sTxBuffer[MATTER_AWS_PAHO_TX_BUFFER_SIZE];
 static unsigned char sRxBuffer[MATTER_AWS_PAHO_RX_BUFFER_SIZE];
+
+static MatterAwsMqttSlot sMqttSlots[MATTER_AWS_MQTT_QUEUE_SIZE];
+static bool sMqttSlotUsed[MATTER_AWS_MQTT_QUEUE_SIZE] = {};
+
+static osMessageQueueId_t sMqttQueue = nullptr;
+static osMessageQueue_t sMqttQueueStruct;
+static uint8_t sMqttQueueBuffer[MATTER_AWS_MQTT_QUEUE_SIZE * sizeof(MatterAwsMqttRequest)];
+static constexpr osMessageQueueAttr_t sMqttQueueAttr = { .cb_mem  = &sMqttQueueStruct,
+                                                         .cb_size = osMessageQueueCbSize,
+                                                         .mq_mem  = sMqttQueueBuffer,
+                                                         .mq_size = sizeof(sMqttQueueBuffer) };
 
 static matterAws_subscribe_cb gSubsCB                = nullptr;
 static matterAws_incoming_data_cb_t gIncomingDataCb = nullptr;
@@ -119,7 +177,127 @@ static void PahoMessageHandler(MessageData * md)
     gIncomingDataCb(nullptr, topic, topicLen, static_cast<const uint8_t *>(md->message->payload), payloadLen, 0);
 }
 
-static void MatterAwsSessionTeardown()
+static int MatterAwsAllocMqttSlot(const char * topic, const char * payload)
+{
+    const size_t topicLen   = strlen(topic);
+    const size_t payloadLen = strlen(payload);
+    if (topicLen >= MATTER_AWS_PUB_TOPIC_MAX || payloadLen >= MATTER_AWS_PUB_PAYLOAD_MAX)
+    {
+        return -1;
+    }
+
+    taskENTER_CRITICAL();
+    int slot = -1;
+    for (int i = 0; i < MATTER_AWS_MQTT_QUEUE_SIZE; ++i)
+    {
+        if (!sMqttSlotUsed[i])
+        {
+            sMqttSlotUsed[i] = true;
+            slot             = i;
+            break;
+        }
+    }
+    taskEXIT_CRITICAL();
+
+    if (slot < 0)
+    {
+        return -1;
+    }
+
+    memcpy(sMqttSlots[slot].topic, topic, topicLen);
+    sMqttSlots[slot].topic[topicLen] = '\0';
+    memcpy(sMqttSlots[slot].payload, payload, payloadLen);
+    sMqttSlots[slot].payload[payloadLen] = '\0';
+    return slot;
+}
+
+static void MatterAwsFreeMqttSlot(const char * topic)
+{
+    taskENTER_CRITICAL();
+    for (int i = 0; i < MATTER_AWS_MQTT_QUEUE_SIZE; ++i)
+    {
+        if (sMqttSlotUsed[i] && sMqttSlots[i].topic == topic)
+        {
+            sMqttSlotUsed[i] = false;
+            break;
+        }
+    }
+    taskEXIT_CRITICAL();
+}
+
+static void MatterAwsCompleteOp(const MatterAwsMqttRequest & req, matterAws_err_t result)
+{
+    if (req.ownsSlot && req.topic != nullptr)
+    {
+        MatterAwsFreeMqttSlot(req.topic);
+    }
+    // Completion on the AWS task, per-request callback.
+    if (req.doneCb != nullptr)
+    {
+        req.doneCb(result, req.doneCtx);
+    }
+}
+
+static void MatterAwsOpWaitCb(matterAws_err_t result, void * context)
+{
+    auto * waitCtx = static_cast<MatterAwsOpWaitCtx *>(context);
+    if (waitCtx == nullptr)
+    {
+        return;
+    }
+    waitCtx->result = result;
+    waitCtx->done   = true;
+}
+
+static void MatterAwsFlushMqttQueue(matterAws_err_t flushResult)
+{
+    if (sMqttQueue == nullptr)
+    {
+        return;
+    }
+
+    MatterAwsMqttRequest req;
+    while (osMessageQueueGet(sMqttQueue, &req, nullptr, 0) == osOK)
+    {
+        MatterAwsCompleteOp(req, flushResult);
+    }
+}
+
+#ifdef SL_MATTER_ENABLE_AWS_OTA_FEAT
+static void OtaPahoMessageHandler(MessageData * md);
+#endif
+
+static matterAws_err_t MatterAwsDoPublish(const char * topic, const void * payload, uint32_t payloadLen, uint8_t qos)
+{
+    if (topic == nullptr || (payload == nullptr && payloadLen > 0))
+    {
+        return MATTER_AWS_ERR_INVAL;
+    }
+    if (!init_complete)
+    {
+        return MATTER_AWS_ERR_CONN;
+    }
+
+    MQTTMessage mqttMessage = {};
+    mqttMessage.qos         = ToPahoQos(qos);
+    mqttMessage.retained    = 0;
+    mqttMessage.payload     = const_cast<void *>(payload);
+    mqttMessage.payloadlen  = payloadLen;
+
+    const int pubRc = MQTTPublish(&sMqttClient, topic, &mqttMessage);
+    if (pubRc != SUCCESS)
+    {
+        ChipLogError(AppServer, "[MATTER_AWS] MQTTPublish failed rc=%d topic='%s' len=%lu", pubRc, topic,
+                     static_cast<unsigned long>(payloadLen));
+        return MATTER_AWS_ERR_PUBLISH;
+    }
+    ChipLogProgress(AppServer, "[MATTER_AWS] MQTTPublish ok topic='%s' len=%lu", topic,
+                    static_cast<unsigned long>(payloadLen));
+    return MATTER_AWS_OK;
+}
+
+// Drop MQTT/NWP session only (no queue flush). Runs on AWS task.
+static void MatterAwsSessionDisconnect()
 {
     init_complete = false;
     if (sMqttClient.isconnected)
@@ -136,6 +314,72 @@ static void MatterAwsSessionTeardown()
     gIncomingDataCb = nullptr;
 }
 
+// Cancel pending ops then disconnect (task exit / failed connect paths).
+static void MatterAwsSessionTeardown()
+{
+    MatterAwsFlushMqttQueue(MATTER_AWS_ERR_CONN);
+    MatterAwsSessionDisconnect();
+}
+
+static matterAws_err_t MatterAwsProcessMqttRequest(const MatterAwsMqttRequest & req)
+{
+    switch (req.op)
+    {
+    case MatterAwsMqttOp::Publish:
+        return MatterAwsDoPublish(req.topic, req.payload, req.payloadLen, req.qos);
+
+    case MatterAwsMqttOp::Subscribe: {
+        if (req.topic == nullptr)
+        {
+            return MATTER_AWS_ERR_INVAL;
+        }
+        if (!init_complete)
+        {
+            return MATTER_AWS_ERR_CONN;
+        }
+#ifdef SL_MATTER_ENABLE_AWS_OTA_FEAT
+        if (req.otaSubCb != nullptr)
+        {
+            sub_info.sub_topic = const_cast<char *>(req.topic);
+            sub_info.cb        = req.otaSubCb;
+            if (MQTTSubscribe(&sMqttClient, const_cast<char *>(req.topic), ToPahoQos(req.qos), OtaPahoMessageHandler) !=
+                SUCCESS)
+            {
+                return MATTER_AWS_ERR_FAIL;
+            }
+            return MATTER_AWS_OK;
+        }
+#endif
+        return MATTER_AWS_ERR_INVAL;
+    }
+
+    case MatterAwsMqttOp::Unsubscribe:
+        if (req.topic == nullptr)
+        {
+            return MATTER_AWS_ERR_INVAL;
+        }
+        if (!init_complete)
+        {
+            return MATTER_AWS_ERR_CONN;
+        }
+        if (MQTTUnsubscribe(&sMqttClient, req.topic) != SUCCESS)
+        {
+            return MATTER_AWS_ERR_FAIL;
+        }
+        return MATTER_AWS_OK;
+
+    case MatterAwsMqttOp::Stop:
+        // Cancel still-queued ops, then drop the session.
+        MatterAwsFlushMqttQueue(MATTER_AWS_ERR_CONN);
+        MatterAwsSessionDisconnect();
+        sEndLoop = true;
+        return MATTER_AWS_OK;
+
+    default:
+        return MATTER_AWS_ERR_INVAL;
+    }
+}
+
 static void MatterAwsBackoffWait(uint8_t & retryCount)
 {
     const uint8_t shift     = (retryCount > MATTER_AWS_RECONNECT_MAX_BACKOFF) ? MATTER_AWS_RECONNECT_MAX_BACKOFF : retryCount;
@@ -147,11 +391,79 @@ static void MatterAwsBackoffWait(uint8_t & retryCount)
     vTaskDelay(pdMS_TO_TICKS(delayMs));
 }
 
+// Runs on MatterAwsTaskFn only. Always drain while the task is alive.
+// Publish/Sub while disconnected fail inside Process* with CONN + doneCb — not left orphaned.
+static void MatterAwsDrainMqttQueue()
+{
+    if (sMqttQueue == nullptr)
+    {
+        return;
+    }
+
+    MatterAwsMqttRequest req;
+    while (osMessageQueueGet(sMqttQueue, &req, nullptr, 0) == osOK)
+    {
+        const matterAws_err_t rc = MatterAwsProcessMqttRequest(req);
+        if (rc != MATTER_AWS_OK && req.op != MatterAwsMqttOp::Stop)
+        {
+            ChipLogError(AppServer, "[MATTER_AWS] queued op=%u failed err=%d topic='%s'", static_cast<unsigned>(req.op),
+                         static_cast<int>(rc), req.topic != nullptr ? req.topic : "(null)");
+        }
+        MatterAwsCompleteOp(req, rc);
+        if (req.op == MatterAwsMqttOp::Stop)
+        {
+            // Stop cancelled the rest of the queue; do not keep Get'ing after flush.
+            break;
+        }
+    }
+}
+
+static matterAws_err_t MatterAwsPostMqttRequest(const MatterAwsMqttRequest & req)
+{
+    // Gate on the service task, not init_complete — lifecycle ops and publishes share one
+    // queue; disconnected pubs fail when drained.
+    if (sMqttQueue == nullptr || matterAwsTask == nullptr)
+    {
+        return MATTER_AWS_ERR_CONN;
+    }
+
+    // Async enqueue only. Completion via req.doneCb on AWS task.
+    if (osMessageQueuePut(sMqttQueue, &req, osPriorityNormal, 0) != osOK)
+    {
+        return MATTER_AWS_ERR_MEM;
+    }
+    return MATTER_AWS_OK;
+}
+
+// Blocks the caller until doneCb runs — uses a per-call wait ctx, not a shared semaphore.
+static matterAws_err_t MatterAwsPostMqttRequestAndWait(MatterAwsMqttRequest & req)
+{
+    MatterAwsOpWaitCtx waitCtx = {};
+    waitCtx.done               = false;
+    waitCtx.result             = MATTER_AWS_OK;
+    req.doneCb                 = MatterAwsOpWaitCb;
+    req.doneCtx                = &waitCtx;
+
+    const matterAws_err_t postRc = MatterAwsPostMqttRequest(req);
+    if (postRc != MATTER_AWS_OK)
+    {
+        return postRc;
+    }
+
+    while (!waitCtx.done)
+    {
+        vTaskDelay(pdMS_TO_TICKS(1));
+    }
+    return waitCtx.result;
+}
+
 static void MatterAwsTaskFn(void * args)
 {
     gSubsCB       = reinterpret_cast<matterAws_subscribe_cb>(args);
     sEndLoop      = false;
     init_complete = false;
+    // Drop anything left from a previous task lifetime (stale Stop/pubs).
+    MatterAwsFlushMqttQueue(MATTER_AWS_ERR_CONN);
 
     char ca_cert_buf[MATTER_AWS_CA_CERT_LENGTH] = { 0 };
     char cert_buf[MATTER_AWS_DEV_CERT_LENGTH]   = { 0 };
@@ -185,9 +497,23 @@ static void MatterAwsTaskFn(void * args)
         VerifyOrExit(sslRc == SL_NETWORK_SUCCESS, ChipLogError(AppServer, "[MATTER_AWS] SSLConfigure failed: %d", sslRc));
     }
 
-    // Connect / yield / reconnect with exponential backoff (thermostat MQTT style).
+    // Connect / yield / reconnect with exponential backoff 
     while (!sEndLoop)
     {
+        // While disconnected, still drain so Stop/Publish get doneCb (no orphaned waiters).
+        MatterAwsDrainMqttQueue();
+        if (sEndLoop)
+        {
+            break;
+        }
+
+        if (!chip::DeviceLayer::ConnectivityMgr().IsWiFiStationConnected())
+        {
+            ChipLogProgress(AppServer, "[MATTER_AWS] reconnect skipped; Wi-Fi down");
+            MatterAwsBackoffWait(retryCount);
+            continue;
+        }
+
         // Re-install Network callbacks each attempt (disconnect clears the socket).
         if (MatterAwsNwp_NetworkInit(&sNetwork) != SL_NETWORK_SUCCESS)
         {
@@ -250,6 +576,9 @@ static void MatterAwsTaskFn(void * args)
         ChipLogProgress(AppServer, "[MATTER_AWS] entering MQTTYield loop");
         while (!sEndLoop)
         {
+            // All MQTT ops on this task (Paho is not thread-safe); drain then Yield when idle.
+            MatterAwsDrainMqttQueue();
+
             const int yieldRc = MQTTYield(&sMqttClient, MATTER_AWS_PAHO_YIELD_TIMEOUT_MS);
             if (yieldRc != SUCCESS)
             {
@@ -268,8 +597,9 @@ static void MatterAwsTaskFn(void * args)
     }
 
 exit:
-    MatterAwsSessionTeardown();
+    // Stop accepting new Posts before final cancel.
     matterAwsTask = nullptr;
+    MatterAwsSessionTeardown();
     vTaskDelete(nullptr);
 }
 
@@ -300,9 +630,29 @@ matterAws_err_t MatterAwsMqttSubscribe(const char * topic, uint8_t qos, matterAw
     return MATTER_AWS_OK;
 }
 
+matterAws_err_t MatterAwsMqttPublish(const char * topic, const char * payload)
+{
+    if (topic == nullptr || payload == nullptr)
+    {
+        ChipLogError(AppServer, "[MATTER_AWS] MqttPublish invalid topic/payload");
+        return MATTER_AWS_ERR_INVAL;
+    }
+    return MatterAwsDoPublish(topic, payload, static_cast<uint32_t>(strlen(payload)), MQTT_QOS_0);
+}
+
 matterAws_err_t MatterAwsInit(matterAws_subscribe_cb subs_cb)
 {
     VerifyOrReturnError(matterAwsTask == nullptr, MATTER_AWS_OK);
+
+    if (sMqttQueue == nullptr)
+    {
+        sMqttQueue = osMessageQueueNew(MATTER_AWS_MQTT_QUEUE_SIZE, sizeof(MatterAwsMqttRequest), &sMqttQueueAttr);
+        if (sMqttQueue == nullptr)
+        {
+            ChipLogError(AppServer, "[MATTER_AWS] failed to create MQTT op queue");
+            return MATTER_AWS_ERR_MEM;
+        }
+    }
 
     if ((pdPASS != xTaskCreate(MatterAwsTaskFn, MATTER_AWS_TASK_NAME, MATTER_AWS_TASK_STACK_SIZE, (void *) subs_cb,
                                static_cast<UBaseType_t>(MATTER_AWS_TASK_PRIORITY), &matterAwsTask)) ||
@@ -316,37 +666,39 @@ matterAws_err_t MatterAwsInit(matterAws_subscribe_cb subs_cb)
 
 matterAws_err_t MatterAwsSendMsg(const char * subject, const char * content)
 {
-    ChipLogProgress(AppServer, "[MATTER_AWS] SendMsg enter topic='%s' payload='%s' init_complete=%d isconnected=%d",
-                    subject != nullptr ? subject : "(null)", content != nullptr ? content : "(null)", init_complete ? 1 : 0,
-                    sMqttClient.isconnected);
+    ChipLogProgress(AppServer, "[MATTER_AWS] SendMsg queue topic='%s' payload='%s' init_complete=%d",
+                    subject != nullptr ? subject : "(null)", content != nullptr ? content : "(null)", init_complete ? 1 : 0);
 
     if (subject == nullptr || content == nullptr)
     {
         ChipLogError(AppServer, "[MATTER_AWS] SendMsg invalid subject/content");
         return MATTER_AWS_ERR_INVAL;
     }
-    if (!init_complete)
+
+    const int slot = MatterAwsAllocMqttSlot(subject, content);
+    if (slot < 0)
     {
-        ChipLogError(AppServer, "[MATTER_AWS] SendMsg skipped: MQTT not ready (init_complete=0)");
-        return MATTER_AWS_ERR_CONN;
+        ChipLogError(AppServer, "[MATTER_AWS] SendMsg no slot or too long topic='%s'", subject);
+        return MATTER_AWS_ERR_MEM;
     }
 
-    MQTTMessage mqttMessage = {};
-    mqttMessage.qos         = QOS0;
-    mqttMessage.retained    = 0;
-    mqttMessage.payload     = const_cast<void *>(static_cast<const void *>(content));
-    mqttMessage.payloadlen  = strlen(content);
+    MatterAwsMqttRequest req = {};
+    req.op                   = MatterAwsMqttOp::Publish;
+    req.qos                  = MQTT_QOS_0;
+    req.ownsSlot             = true;
+    req.topic                = sMqttSlots[slot].topic;
+    req.payload              = sMqttSlots[slot].payload;
+    req.payloadLen           = static_cast<uint32_t>(strlen(sMqttSlots[slot].payload));
+    req.doneCb               = nullptr;
+    req.doneCtx              = nullptr;
 
-    const int pubRc = MQTTPublish(&sMqttClient, subject, &mqttMessage);
-    if (pubRc != SUCCESS)
+    const matterAws_err_t postRc = MatterAwsPostMqttRequest(req);
+    if (postRc != MATTER_AWS_OK)
     {
-        ChipLogError(AppServer, "[MATTER_AWS] MQTTPublish failed rc=%d topic='%s' len=%u isconnected=%d", pubRc, subject,
-                     static_cast<unsigned>(mqttMessage.payloadlen), sMqttClient.isconnected);
-        return MATTER_AWS_ERR_PUBLISH;
+        MatterAwsFreeMqttSlot(req.topic);
+        ChipLogError(AppServer, "[MATTER_AWS] SendMsg queue failed err=%d topic='%s'", static_cast<int>(postRc), subject);
     }
-    ChipLogProgress(AppServer, "[MATTER_AWS] MQTTPublish ok topic='%s' len=%u", subject,
-                    static_cast<unsigned>(mqttMessage.payloadlen));
-    return MATTER_AWS_OK;
+    return postRc;
 }
 
 #ifdef SL_MATTER_ENABLE_AWS_OTA_FEAT
@@ -354,43 +706,6 @@ matterAws_err_t MatterAwsSendMsg(const char * subject, const char * content)
 int MatterAwsInitStatus()
 {
     return init_complete ? 1 : 0;
-}
-
-matterAws_err_t MatterAwsOtaPublish(const char * const topic, const char * message, uint32_t message_len, uint8_t qos)
-{
-    if (!init_complete)
-    {
-        ChipLogError(AppServer, "[MATTER_AWS] invalid state");
-        return MATTER_AWS_ERR_FAIL;
-    }
-
-    MQTTMessage mqttMessage = {};
-    mqttMessage.qos         = ToPahoQos(qos);
-    mqttMessage.payload     = const_cast<void *>(static_cast<const void *>(message));
-    mqttMessage.payloadlen  = message_len;
-
-    if (MQTTPublish(&sMqttClient, topic, &mqttMessage) != SUCCESS)
-    {
-        ChipLogError(AppServer, "[MATTER_AWS] failed to publish");
-        return MATTER_AWS_ERR_FAIL;
-    }
-    ChipLogProgress(AppServer, "[MATTER_AWS] mqtt_publish topic: %s", topic);
-    return MATTER_AWS_OK;
-}
-
-matterAws_err_t MatterAwsOtaUnsubscribe(const char * topic)
-{
-    if (!init_complete)
-    {
-        ChipLogError(AppServer, "[MATTER_AWS] invalid state");
-        return MATTER_AWS_ERR_FAIL;
-    }
-    if (MQTTUnsubscribe(&sMqttClient, topic) != SUCCESS)
-    {
-        ChipLogError(AppServer, "[MATTER_AWS] failed to unsubscribe");
-        return MATTER_AWS_ERR_FAIL;
-    }
-    return MATTER_AWS_OK;
 }
 
 static void OtaPahoMessageHandler(MessageData * md)
@@ -414,32 +729,64 @@ static void OtaPahoMessageHandler(MessageData * md)
     sub_info.cb(topic, topicLen, md->message->payload, static_cast<uint16_t>(md->message->payloadlen));
 }
 
-matterAws_err_t MatterAwsOtaSubscribe(const char * topic, uint8_t qos, callback_t subscribe_cb)
+matterAws_err_t MatterAwsOtaPublish(const char * const topic, const char * message, uint32_t message_len, uint8_t qos)
 {
-    if (!init_complete)
+    if (topic == nullptr || (message == nullptr && message_len > 0))
     {
-        ChipLogError(AppServer, "[MATTER_AWS] invalid state");
-        return MATTER_AWS_ERR_FAIL;
+        return MATTER_AWS_ERR_INVAL;
     }
 
-    sub_info.sub_topic = const_cast<char *>(topic);
-    sub_info.cb        = subscribe_cb;
-    if (MQTTSubscribe(&sMqttClient, const_cast<char *>(topic), ToPahoQos(qos), OtaPahoMessageHandler) != SUCCESS)
+    // Caller-owned buffers must stay valid until the wait returns (completion via doneCb).
+    MatterAwsMqttRequest req = {};
+    req.op                   = MatterAwsMqttOp::Publish;
+    req.qos                  = qos;
+    req.ownsSlot             = false;
+    req.topic                = topic;
+    req.payload              = message;
+    req.payloadLen           = message_len;
+
+    const matterAws_err_t rc = MatterAwsPostMqttRequestAndWait(req);
+    return (rc == MATTER_AWS_OK) ? MATTER_AWS_OK : MATTER_AWS_ERR_FAIL;
+}
+
+matterAws_err_t MatterAwsOtaUnsubscribe(const char * topic)
+{
+    if (topic == nullptr)
     {
-        ChipLogError(AppServer, "[MATTER_AWS] failed to subscribe");
-        return MATTER_AWS_ERR_FAIL;
+        return MATTER_AWS_ERR_INVAL;
     }
-    return MATTER_AWS_OK;
+
+    MatterAwsMqttRequest req = {};
+    req.op                   = MatterAwsMqttOp::Unsubscribe;
+    req.ownsSlot             = false;
+    req.topic                = topic;
+
+    const matterAws_err_t rc = MatterAwsPostMqttRequestAndWait(req);
+    return (rc == MATTER_AWS_OK) ? MATTER_AWS_OK : MATTER_AWS_ERR_FAIL;
+}
+
+matterAws_err_t MatterAwsOtaSubscribe(const char * topic, uint8_t qos, callback_t subscribe_cb)
+{
+    if (topic == nullptr || subscribe_cb == nullptr)
+    {
+        return MATTER_AWS_ERR_INVAL;
+    }
+
+    MatterAwsMqttRequest req = {};
+    req.op                   = MatterAwsMqttOp::Subscribe;
+    req.qos                  = qos;
+    req.ownsSlot             = false;
+    req.topic                = topic;
+    req.otaSubCb             = subscribe_cb;
+
+    const matterAws_err_t rc = MatterAwsPostMqttRequestAndWait(req);
+    return (rc == MATTER_AWS_OK) ? MATTER_AWS_OK : MATTER_AWS_ERR_FAIL;
 }
 
 matterAws_err_t MatterAwsOtaProcess()
 {
+    // Yield runs only on MatterAwsTaskFn — do not call MQTTYield from the OTA task.
     if (!init_complete)
-    {
-        ChipLogError(AppServer, "[MATTER_AWS] invalid state");
-        return MATTER_AWS_ERR_FAIL;
-    }
-    if (MQTTYield(&sMqttClient, MATTER_AWS_PAHO_YIELD_TIMEOUT_MS) != SUCCESS)
     {
         return MATTER_AWS_ERR_FAIL;
     }
@@ -448,13 +795,10 @@ matterAws_err_t MatterAwsOtaProcess()
 
 matterAws_err_t MatterAwsOtaClose()
 {
-    if (!init_complete)
-    {
-        ChipLogError(AppServer, "[MATTER_AWS] invalid state");
-        return MATTER_AWS_ERR_FAIL;
-    }
-    sEndLoop = true;
-    return MATTER_AWS_OK;
+    // Queue Stop — teardown runs on the AWS task.
+    MatterAwsMqttRequest req = {};
+    req.op                   = MatterAwsMqttOp::Stop;
+    return MatterAwsPostMqttRequest(req);
 }
 #endif // SL_MATTER_ENABLE_AWS_OTA_FEAT
 
@@ -683,9 +1027,9 @@ matterAws_err_t MatterAwsInit(matterAws_subscribe_cb subs_cb)
     return MATTER_AWS_OK;
 }
 
-matterAws_err_t MatterAwsSendMsg(const char * subject, const char * content)
+matterAws_err_t MatterAwsMqttPublish(const char * topic, const char * payload)
 {
-    if (subject == nullptr || content == nullptr)
+    if (topic == nullptr || payload == nullptr)
     {
         ChipLogError(AppServer, "[MATTER_AWS] invalid subject/content");
         return MATTER_AWS_ERR_INVAL;
@@ -696,15 +1040,20 @@ matterAws_err_t MatterAwsSendMsg(const char * subject, const char * content)
         return MATTER_AWS_ERR_CONN;
     }
     matterAws_buff_t buffValue;
-    buffValue.dataP   = (uint8_t *) content;
-    buffValue.dataLen = strlen(content);
+    buffValue.dataP   = (uint8_t *) payload;
+    buffValue.dataLen = strlen(payload);
     if (MQTT_ERR_OK !=
-        mqtt_publish(mqtt_client, subject, buffValue.dataP, buffValue.dataLen, MQTT_QOS_0, 0, MatterAwsPubRespCb, NULL))
+        mqtt_publish(mqtt_client, topic, buffValue.dataP, buffValue.dataLen, MQTT_QOS_0, 0, MatterAwsPubRespCb, NULL))
     {
         ChipLogError(AppServer, "[MATTER_AWS] failed to publish");
         return MATTER_AWS_ERR_PUBLISH;
     }
     return MATTER_AWS_OK;
+}
+
+matterAws_err_t MatterAwsSendMsg(const char * subject, const char * content)
+{
+    return MatterAwsMqttPublish(subject, content);
 }
 
 #ifdef SL_MATTER_ENABLE_AWS_OTA_FEAT

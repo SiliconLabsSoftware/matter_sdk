@@ -40,7 +40,7 @@
 #define MATTER_AWS_INIT_DELAY_SEC (5)
 #endif
 
-/* Broker reconnect backoff (same formula as thermostat MQTT / Wi-Fi station):
+/* Broker reconnect backoff:
  * delay_ms = MATTER_AWS_RECONNECT_INTERVAL_MS * (1 << retryCount),
  * retryCount capped at MATTER_AWS_RECONNECT_MAX_BACKOFF. */
 #ifndef MATTER_AWS_RECONNECT_INTERVAL_MS
@@ -63,6 +63,32 @@
 
 #define MQTT_QOS_0 (0)
 #define MQTT_SUBSCRIBE_TOPIC "command"
+
+/* MQTT op handoff: lean osMessageQueue of op descriptors.
+ * Async SendMsg copies into a slot pool; OTA Publish/Sub/Unsub queue caller pointers and wait. */
+#ifndef MATTER_AWS_MQTT_QUEUE_SIZE
+#define MATTER_AWS_MQTT_QUEUE_SIZE (4)
+#endif
+/* Alias for older name. */
+#ifndef MATTER_AWS_PUB_QUEUE_SIZE
+#define MATTER_AWS_PUB_QUEUE_SIZE MATTER_AWS_MQTT_QUEUE_SIZE
+#endif
+/* Slot sizes: OTA job/stream topics need thing+job/stream name headroom (see ota_mqtt.c). */
+#if defined(SL_MATTER_ENABLE_AWS_OTA_FEAT) && SL_MATTER_ENABLE_AWS_OTA_FEAT
+#ifndef MATTER_AWS_PUB_TOPIC_MAX
+#define MATTER_AWS_PUB_TOPIC_MAX (256)
+#endif
+#ifndef MATTER_AWS_PUB_PAYLOAD_MAX
+#define MATTER_AWS_PUB_PAYLOAD_MAX (512)
+#endif
+#else
+#ifndef MATTER_AWS_PUB_TOPIC_MAX
+#define MATTER_AWS_PUB_TOPIC_MAX (64)
+#endif
+#ifndef MATTER_AWS_PUB_PAYLOAD_MAX
+#define MATTER_AWS_PUB_PAYLOAD_MAX (128)
+#endif
+#endif
 
 /* MQTT Client Certification Configuration (stack buffer sizes in MatterAwsTaskFn) */
 #if defined(SL_MATTER_ENABLE_DUAL_STACK) && SL_MATTER_ENABLE_DUAL_STACK

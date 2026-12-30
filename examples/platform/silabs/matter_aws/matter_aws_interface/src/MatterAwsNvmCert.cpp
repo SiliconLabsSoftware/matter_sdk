@@ -93,12 +93,13 @@ CHIP_ERROR MatterAwsGetHostname(char * buf, size_t buf_len, size_t * bufSize)
     status =
         SilabsConfig::ReadConfigValueBin(SilabsConfig::kConfigKey_hostname, reinterpret_cast<uint8_t *>(buf), buf_len, *bufSize);
 #else
-    *bufSize = sizeof(MATTER_AWS_SERVER_HOST);
-    if (buf == NULL || buf_len < *bufSize)
+    *bufSize = strlen(MATTER_AWS_SERVER_HOST);
+    if (buf == NULL || buf_len < (*bufSize + 1))
     {
         return CHIP_ERROR_INTERNAL;
     }
-    strncpy(buf, MATTER_AWS_SERVER_HOST, *bufSize);
+    memcpy(buf, MATTER_AWS_SERVER_HOST, *bufSize);
+    buf[*bufSize] = '\0';
 #endif
     return status;
 }
