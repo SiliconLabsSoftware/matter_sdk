@@ -28,7 +28,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#include "mqtt.h"
+
 typedef enum
 {
     MATTER_AWS_OK = 0,
@@ -47,11 +47,29 @@ typedef struct
 
 typedef void (*matterAws_subscribe_cb)(void);
 
+/**
+ * @brief Completion callback for a queued MQTT op (invoked on the Matter AWS task).
+ */
+typedef void (*matterAws_op_cb_t)(matterAws_err_t result, void * context);
+
+/**
+ * @brief Incoming publish payload callback (topic may be length-prefixed / not NUL-terminated).
+ */
+typedef void (*matterAws_incoming_data_cb_t)(void * arg, const char * topic, uint16_t topic_len, const uint8_t * data,
+                                             uint16_t len, uint8_t flags);
+
 matterAws_err_t MatterAwsInit(matterAws_subscribe_cb subs_cb);
 
-matterAws_err_t MatterAwsMqttSubscribe(mqtt_client_t * client, mqtt_incoming_publish_cb_t publish_cb,
-                                       mqtt_incoming_data_cb_t data_cb, const char * topic, uint8_t qos);
+matterAws_err_t MatterAwsMqttSubscribe(const char * topic, uint8_t qos, matterAws_incoming_data_cb_t data_cb);
 
+/**
+ * @brief Publish on the Matter AWS task only (same threading rule as MatterAwsMqttSubscribe).
+ */
+matterAws_err_t MatterAwsMqttPublish(const char * topic, const char * payload);
+
+/**
+ * @brief Thread-safe async publish: copies into a slot and queues for MatterAwsTaskFn.
+ */
 matterAws_err_t MatterAwsSendMsg(const char * subject, const char * content);
 
 #ifdef SL_MATTER_ENABLE_AWS_OTA_FEAT

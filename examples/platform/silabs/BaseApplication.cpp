@@ -1194,15 +1194,32 @@ void BaseApplication::OnPlatformEvent(const ChipDeviceEvent * event, intptr_t)
     case DeviceEventType::kThreadConnectivityChange:
     case DeviceEventType::kInternetConnectivityChange: {
 #ifdef SL_MATTER_ENABLE_AWS
-        if (event->InternetConnectivityChange.IPv4 == kConnectivity_Established
-#if defined(SL_MATTER_ENABLE_DUAL_STACK) && SL_MATTER_ENABLE_DUAL_STACK
-            || event->InternetConnectivityChange.IPv6 == kConnectivity_Established
-#endif
-        )
+        // Only InternetConnectivityChange carries IPv4/IPv6 fields. Thread events share
+        // this case but overlay Result on IPv4 — do not treat Thread attach as internet.
+        if (event->Type == DeviceEventType::kInternetConnectivityChange)
         {
-            ChipLogProgress(AppServer, "Scheduling Matter AWS initialization");
-            RETURN_SAFELY_IGNORED chip::DeviceLayer::SystemLayer().StartTimer(
-                chip::System::Clock::Seconds32(MATTER_AWS_INIT_DELAY_SEC), InitMatterAwsHandler, nullptr);
+            // Dual-stack Matter often only signals IPv6 (host LwIP). NWP/Paho AWS still
+            // needs that event — NWP IPv4 is assumed ready after MATTER_AWS_INIT_DELAY_SEC
+            // (and connect retries). Prefer IPv4 when reported.
+            if (event->InternetConnectivityChange.IPv4 == kConnectivity_Established
+#if defined(SL_MATTER_ENABLE_DUAL_STACK) && SL_MATTER_ENABLE_DUAL_STACK
+                || event->InternetConnectivityChange.IPv6 == kConnectivity_Established
+#endif
+            )
+            {
+                uint32_t awsInitDelaySec = MATTER_AWS_INIT_DELAY_SEC;
+#if defined(MATTER_AWS_USE_PAHO_NWP) && MATTER_AWS_USE_PAHO_NWP
+                // Extra settle time so NWP IPv4/TLS is up before the first connect attempt.
+                if (awsInitDelaySec < 10u)
+                {
+                    awsInitDelaySec = 10u;
+                }
+#endif
+                ChipLogProgress(AppServer, "Scheduling Matter AWS initialization in %lu s",
+                                static_cast<unsigned long>(awsInitDelaySec));
+                RETURN_SAFELY_IGNORED chip::DeviceLayer::SystemLayer().StartTimer(
+                    chip::System::Clock::Seconds32(awsInitDelaySec), InitMatterAwsHandler, nullptr);
+            }
         }
 #endif // SL_MATTER_ENABLE_AWS
 
