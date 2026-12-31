@@ -23,7 +23,6 @@
 #include <string.h>
 
 #include "FreeRTOS.h"
-#include "semphr.h"
 #include "task.h"
 
 #include <sl_cmsis_os2_common.h>
@@ -435,7 +434,7 @@ static matterAws_err_t MatterAwsPostMqttRequest(const MatterAwsMqttRequest & req
     return MATTER_AWS_OK;
 }
 
-// Blocks the caller until doneCb runs — uses a per-call wait ctx, not a shared semaphore.
+// Blocks the caller until doneCb runs — uses a per-call wait ctx.
 static matterAws_err_t MatterAwsPostMqttRequestAndWait(MatterAwsMqttRequest & req)
 {
     MatterAwsOpWaitCtx waitCtx = {};

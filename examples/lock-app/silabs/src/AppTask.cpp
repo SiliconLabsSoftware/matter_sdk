@@ -441,11 +441,6 @@ void AppTask::DMPostAttributeChangeCallback(const ConcreteAttributePath & attrib
                 ChipLogError(AppServer, "[MATTER_AWS] lock/state publish failed err=%d", static_cast<int>(awsRc));
             }
         }
-        else
-        {
-            ChipLogProgress(AppServer, "[MATTER_AWS] LockState transitional=%u skipped (no MQTT publish)",
-                            to_underlying(lockState));
-        }
 #endif // SL_MATTER_ENABLE_AWS
     }
 }

@@ -1215,10 +1215,8 @@ void BaseApplication::OnPlatformEvent(const ChipDeviceEvent * event, intptr_t)
                     awsInitDelaySec = 10u;
                 }
 #endif
-                ChipLogProgress(AppServer, "Scheduling Matter AWS initialization in %lu s (v4=%d v6=%d)",
-                                static_cast<unsigned long>(awsInitDelaySec),
-                                event->InternetConnectivityChange.IPv4 == kConnectivity_Established ? 1 : 0,
-                                event->InternetConnectivityChange.IPv6 == kConnectivity_Established ? 1 : 0);
+                ChipLogProgress(AppServer, "Scheduling Matter AWS initialization in %lu s",
+                                static_cast<unsigned long>(awsInitDelaySec));
                 RETURN_SAFELY_IGNORED chip::DeviceLayer::SystemLayer().StartTimer(
                     chip::System::Clock::Seconds32(awsInitDelaySec), InitMatterAwsHandler, nullptr);
             }
